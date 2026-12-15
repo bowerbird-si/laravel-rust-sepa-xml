@@ -1,0 +1,13 @@
+{
+    "name": "bowerbird-si/laravel-rust-sepa-xml-conformance",
+    "description": "The PHP oracle for laravel-rust-sepa-xml's conformance fixtures.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "digitick/sepa-xml": "3.2.0"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
