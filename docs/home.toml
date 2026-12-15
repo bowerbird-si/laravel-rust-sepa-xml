@@ -1,6 +1,6 @@
 tagline = "Independent Rust implementation of the behaviour of digitick/sepa-xml for ISO 20022 SEPA XML payment files."
 lead = "Generate and validate ISO 20022 SEPA Credit Transfer (pain.001) and Direct Debit (pain.008) XML files across all 23 supported schema versions, with zero runtime dependencies in the core crate and a thin Laravel for Rust adapter."
-install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-sepa-xml laravel-rust-sepa-xml"
+install = "cargo add laravel-rust-sepa-xml"
 
 [[feature]]
 title = "All 23 ISO 20022 pain versions"

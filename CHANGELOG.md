@@ -6,6 +6,10 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
+Requires `laravel-rust` 0.3 (adapter crate); `laravel-rust-sepa-xml-core` has no framework dependency.
+
 ### Added
 
 - Independent framework-free core crate (`laravel-rust-sepa-xml-core`, zero runtime dependencies, `#![forbid(unsafe_code)]`) reproducing the public behaviour of `digitick/sepa-xml` 3.2.0 across all 23 ISO 20022 `pain.001` (11 credit transfer) and `pain.008` (12 direct debit) message schemas.

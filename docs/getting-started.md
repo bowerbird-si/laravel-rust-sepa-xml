@@ -12,13 +12,13 @@ Install `laravel-rust-sepa-xml`, generate a validated ISO 20022 `pain.001.001.09
 Add the Laravel adapter (which re-exports the core API):
 
 ```shellscript
-cargo add --git https://github.com/bowerbird-si/laravel-rust-sepa-xml laravel-rust-sepa-xml
+cargo add laravel-rust-sepa-xml
 ```
 
 Or add only the framework-free core crate:
 
 ```shellscript
-cargo add --git https://github.com/bowerbird-si/laravel-rust-sepa-xml laravel-rust-sepa-xml-core
+cargo add laravel-rust-sepa-xml-core
 ```
 
 ## Minimal runnable example
