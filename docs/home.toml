@@ -1,0 +1,101 @@
+tagline = "Independent Rust implementation of the behaviour of digitick/sepa-xml for ISO 20022 SEPA XML payment files."
+lead = "Generate and validate ISO 20022 SEPA Credit Transfer (pain.001) and Direct Debit (pain.008) XML files across all 23 supported schema versions, with zero runtime dependencies in the core crate and a thin Laravel for Rust adapter."
+install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-sepa-xml laravel-rust-sepa-xml"
+
+[[feature]]
+title = "All 23 ISO 20022 pain versions"
+text = "Generates all 11 pain.001 credit transfer and 12 pain.008 direct debit schemas with version-gated BIC/BICFI, wrapped dates, UETR, floor, and variant rules."
+
+[[feature]]
+title = "Zero-dependency safe core"
+text = "laravel-rust-sepa-xml-core forbids unsafe code, denies unwrap and expect, and runs with zero external runtime dependencies."
+
+[[feature]]
+title = "Exact integer monetary arithmetic"
+text = "Accepts amounts strictly in positive minor units (cents) and computes control sums with checked integer arithmetic and locale-independent formatting."
+
+[[feature]]
+title = "Built-in ISO 20022 and EPC validator"
+text = "Validates rendered or external SEPA XML against all 23 schemas in pure Rust, separating base ISO 20022 XSD rules from strict EPC mode without C libxml2."
+
+[[feature]]
+title = "Atomic convenience builders"
+text = "Named payment blocks, deterministic date overrides, idempotent cached rendering, and atomic validation so retries never duplicate PmtInf blocks."
+
+[[feature]]
+title = "Laravel adapter and safe downloads"
+text = "SepaXmlServiceProvider, SepaXmlConfig, SepaXmlManager, and SepaXmlResponse with no-store caching, nosniff, and RFC 5987 filename validation."
+
+[[example]]
+title = "Generate a SEPA Credit Transfer"
+lang = "rust"
+code = """
+use laravel_rust_sepa_xml::{
+    Amount, CreditTransferBuilder, CreditTransferPaymentInfo, CreditTransferTransaction,
+    ValidationMode, validate_xml,
+};
+
+let mut builder = CreditTransferBuilder::new("MSG-001", "Example Corp");
+builder.add_payment_info(
+    "invoices",
+    CreditTransferPaymentInfo::new("PMT-001", "Example Corp", "BE00000000000000")
+        .with_bic("TESTBEB0XXX"),
+)?;
+builder.add_transfer(
+    "invoices",
+    CreditTransferTransaction::new(
+        Amount::from_cents(12550)?,
+        "Jane Van Placeholder",
+        "BE00000000000001",
+    )
+    .with_bic("TESTBEB0"),
+)?;
+let xml = builder.as_xml()?;
+assert!(validate_xml(xml, ValidationMode::StrictEpc)?.valid);
+"""
+
+[[example]]
+title = "Collect a SEPA Direct Debit with amendment"
+lang = "rust"
+code = """
+use laravel_rust_sepa_xml::{
+    Amount, DirectDebitBuilder, DirectDebitPaymentInfo, DirectDebitTransaction,
+    MandateAmendment, SepaDate, SequenceType,
+};
+
+let mut builder = DirectDebitBuilder::new("MSG-SDD-001", "Example Corp");
+builder.add_payment_info(
+    "recurring",
+    DirectDebitPaymentInfo::new("PMT-SDD-001", "Example Corp", "BE00000000000000")
+        .with_bic("TESTBEB0XXX")
+        .with_sequence_type(SequenceType::Rcur)
+        .with_creditor_id("BE00ZZZ0000000001"),
+)?;
+builder.add_transfer(
+    "recurring",
+    DirectDebitTransaction::new(
+        Amount::from_cents(4999)?,
+        "Jane Van Placeholder",
+        "BE00000000000001",
+    )
+    .with_bic("TESTBEB0")
+    .with_mandate_id("MNDT-2026-001")
+    .with_mandate_sign_date(SepaDate::from_ymd(2026, 1, 15)?)
+    .with_amendment(MandateAmendment::default().with_amended_debtor_account(true)),
+)?;
+let xml = builder.as_xml()?;
+"""
+
+[[example]]
+title = "Return a non-cacheable Laravel download"
+lang = "rust"
+code = """
+use laravel::http::IntoResponse;
+use laravel_rust_sepa_xml::{SepaXmlManager, SepaXmlResponse};
+
+let mut builder = SepaXmlManager::default().credit_transfer("MSG-002", "Example Corp");
+// add payment blocks and transfers...
+let xml = "<Document/>";
+let response = SepaXmlResponse::download(xml, "sepa-2026-06.xml")?.into_response();
+assert_eq!(response.headers()["cache-control"], "no-store");
+"""

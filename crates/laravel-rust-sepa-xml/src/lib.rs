@@ -8,6 +8,15 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod config;
+mod http;
+mod provider;
+
+pub use config::SepaXmlConfig;
+pub use http::{SepaXmlResponse, SepaXmlResponseError, sepa_xml_download, sepa_xml_response};
+pub use laravel_rust_sepa_xml_core::*;
+pub use provider::{SepaXmlManager, SepaXmlServiceProvider};
+
 /// The version of this crate.
 ///
 /// ```

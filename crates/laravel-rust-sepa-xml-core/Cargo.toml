@@ -1,0 +1,22 @@
+[package]
+name = "laravel-rust-sepa-xml-core"
+description = "Independent Rust implementation of the behaviour of digitick/sepa-xml: framework-free ISO 20022 SEPA XML generation. Community package, not affiliated with Laravel."
+documentation = "https://docs.rs/laravel-rust-sepa-xml-core"
+readme = "README.md"
+keywords = ["laravel", "sepa", "sepa-xml", "iso20022", "digitick"]
+categories = ["encoding", "finance"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

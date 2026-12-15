@@ -1,6 +1,6 @@
 # laravel-rust-sepa-xml
 
-TODO: one sentence on what laravel-rust-sepa-xml does.
+Independent Rust implementation of the behaviour of `digitick/sepa-xml` for generating ISO 20022 SEPA XML credit transfer (`pain.001`) and direct debit (`pain.008`) payment files.
 
 This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/8d1719ee1612d41561656d1bdb8b1aab4ecc51ed/STANDARDS.md)
 at the kit commit pinned in `kit.toml`. The skills in `.agents/skills/` teach the workflows; read the
@@ -40,7 +40,9 @@ matching one before you start:
 
 | Path | What |
 | --- | --- |
-| `crates/laravel-rust-sepa-xml/` | The crate |
+| `crates/laravel-rust-sepa-xml-core/` | The framework-free SEPA XML core crate |
+| `crates/laravel-rust-sepa-xml/` | The Laravel for Rust adapter crate and examples |
+| `fuzz/` | LibFuzzer targets and seed corpora |
 | `docs/` | User documentation, published on oss.bowerbird.si |
 | `design/` | Specs, decisions, threat model |
 | `conformance/` | The PHP oracle |

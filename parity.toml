@@ -27,7 +27,7 @@ count = 85
 source = "self"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-15
 
 # One row per upstream ability. A row written by the spec writer starts `planned` or `diverged`;
@@ -43,6 +43,7 @@ status = "diverged"
 core = true
 reason = "Parses any well-formed four-part identifier, but rejects unsupported formats outside the 23-format catalogue at render and schema-validation time with a typed error rather than rendering unverified XML."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::format_parse",
     "conformance/fixtures/utilities.json#format-parse-pain00100109",
     "conformance/fixtures/utilities.json#format-parse-pain00800302",
     "conformance/fixtures/utilities.json#format-parse-uppercase-case-insensitive",
@@ -53,9 +54,10 @@ tests = [
 [[ability]]
 id = "format.credit-transfer-versions"
 upstream = "Generate ISO 20022 pain.001 XML across all 11 supported credit transfer versions (default pain.001.001.09)"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::format_credit_transfer_versions",
     "conformance/fixtures/utilities.json#format-supported-list",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/credit_transfer.json#sct-pain00100103-legacy",
@@ -73,9 +75,10 @@ tests = [
 [[ability]]
 id = "format.direct-debit-versions"
 upstream = "Generate ISO 20022 pain.008 XML across all 12 supported direct debit versions (default pain.008.001.09)"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::format_direct_debit_versions",
     "conformance/fixtures/utilities.json#format-supported-list",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
     "conformance/fixtures/direct_debit.json#sdd-pain00800102-legacy",
@@ -94,8 +97,9 @@ tests = [
 [[ability]]
 id = "format.schema-location"
 upstream = "Toggle xsi:schemaLocation attribute on the root Document element"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::format_schema_location",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/credit_transfer.json#sct-without-schema-location",
 ]
@@ -105,9 +109,10 @@ tests = [
 [[ability]]
 id = "group-header.core"
 upstream = "ISO 20022 GrpHdr with MsgId, CreDtTm (RFC 3339 default and custom format), NbOfTxs, CtrlSum, and InitgPty/Nm"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::group_header_core",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/credit_transfer.json#sct-custom-creation-datetime-format",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
@@ -119,6 +124,7 @@ upstream = "ISO 20022 GrpHdr/InitgPty/Id/OrgId/Othr with Id, SchmeNm, and Issr"
 status = "diverged"
 reason = "Always emits ISO 20022 XSD element order (Id, SchmeNm, Issr) and wraps organisation identification in OrgId/Othr on all variants; PHP emits Issr before SchmeNm on credit transfers and bare text Id on variants 2 and 3, failing XSD validation."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::group_header_initiating_party_id",
     "conformance/fixtures/credit_transfer.json#sct-group-header-org-id-scheme",
     "conformance/fixtures/credit_transfer.json#sct-group-header-org-id-issuer",
     "conformance/fixtures/credit_transfer.json#sct-group-header-org-id-both-php-order-bug",
@@ -128,8 +134,9 @@ tests = [
 [[ability]]
 id = "group-header.omit-control-sum"
 upstream = "Bank-profile option to omit CtrlSum inside GrpHdr while preserving PmtInf/CtrlSum"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::group_header_omit_control_sum",
     "conformance/fixtures/credit_transfer.json#sct-bank-profile-omit-ctrl-sum",
     "conformance/fixtures/direct_debit.json#sdd-bank-profile-omit-ctrl-sum-and-agents",
 ]
@@ -137,8 +144,9 @@ tests = [
 [[ability]]
 id = "group-header.test-flag"
 upstream = "Test-message boolean metadata flag on group header (not emitted in XML)"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::group_header_test_flag",
     "conformance/fixtures/utilities.json#group-header-test-flag-metadata",
 ]
 
@@ -147,9 +155,10 @@ tests = [
 [[ability]]
 id = "payment-info.core"
 upstream = "ISO 20022 PmtInf block with PmtInfId, PmtMtd (TRF/DD), NbOfTxs, CtrlSum, SvcLvl SEPA, ChrgBr SLEV, and multi-block aggregation"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_core",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/credit_transfer.json#sct-multi-payment-blocks-and-batch-booking",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
@@ -159,9 +168,10 @@ tests = [
 [[ability]]
 id = "payment-info.batch-booking"
 upstream = "Optional PmtInf/BtchBookg boolean flag (omitted when unset)"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_batch_booking",
     "conformance/fixtures/credit_transfer.json#sct-multi-payment-blocks-and-batch-booking",
     "conformance/fixtures/direct_debit.json#sdd-sequence-types-and-b2b",
 ]
@@ -169,9 +179,10 @@ tests = [
 [[ability]]
 id = "payment-info.execution-and-collection-date"
 upstream = "PmtInf/ReqdExctnDt (ISODate vs Dt wrapper for pain.001.001.08+) and PmtInf/ReqdColltnDt"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_execution_and_collection_date",
     "conformance/fixtures/credit_transfer.json#sct-pain00100103-legacy",
     "conformance/fixtures/credit_transfer.json#sct-pain00100108-reqd-exctn-dt-wrapped",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
@@ -184,8 +195,9 @@ tests = [
 [[ability]]
 id = "payment-info.instruction-priority"
 upstream = "Optional PmtInf/PmtTpInf/InstrPrty (NORM or HIGH, variant 1 only)"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_instruction_priority",
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
     "conformance/fixtures/credit_transfer.json#sct-pain00100203-variant2",
     "conformance/fixtures/direct_debit.json#sdd-sequence-types-and-b2b",
@@ -199,6 +211,7 @@ status = "diverged"
 core = true
 reason = "Rejects payment-block LclInstrm on credit transfer variants pain.001.002.03 and pain.001.003.03, whose XSDs forbid LclInstrm, rather than emitting schema-invalid XML."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_local_instrument",
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
     "conformance/fixtures/direct_debit.json#sdd-sequence-types-and-b2b",
@@ -208,24 +221,27 @@ tests = [
 [[ability]]
 id = "payment-info.category-purpose"
 upstream = "Optional PmtInf/PmtTpInf/CtgyPurp/Cd on credit transfer payment blocks"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_category_purpose",
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
 ]
 
 [[ability]]
 id = "payment-info.origin-party-id"
 upstream = "Optional Dbtr/Id/OrgId/Othr with Id and SchmeNm/Cd on credit transfer payment blocks"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_origin_party_id",
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
 ]
 
 [[ability]]
 id = "payment-info.origin-account-currency"
 upstream = "DbtrAcct/Ccy currency code on credit transfer payment blocks (default EUR)"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_origin_account_currency",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
 ]
@@ -236,6 +252,7 @@ upstream = "Optional Cdtr/PstlAdr structured postal address on direct debit paym
 status = "diverged"
 reason = "Preserves literal \"0\" values in structured creditor postal address fields instead of dropping them as empty."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_creditor_postal_address",
     "conformance/fixtures/direct_debit.json#sdd-creditor-and-debtor-addresses-and-ultimate-debtor",
     "conformance/fixtures/direct_debit.json#sdd-pain00800202-variant2",
     "conformance/fixtures/direct_debit.json#sdd-debtor-zero-building-floor-php-quirk",
@@ -248,6 +265,7 @@ status = "diverged"
 core = true
 reason = "Restricts SeqTp to the four SEPA sequence types (FRST, RCUR, OOFF, FNAL) via a typed enum instead of accepting arbitrary non-empty strings before rendering."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_sequence_type",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
     "conformance/fixtures/direct_debit.json#sdd-sequence-types-and-b2b",
     "conformance/fixtures/errors.json#error-sdd-missing-sequence-type",
@@ -256,9 +274,10 @@ tests = [
 [[ability]]
 id = "payment-info.creditor-scheme-id"
 upstream = "Required PmtInf/CdtrSchmeId/Id/PrvtId/Othr with SEPA proprietary scheme on direct debit payment blocks"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::payment_info_creditor_scheme_id",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
     "conformance/fixtures/errors.json#error-sdd-missing-creditor-id",
 ]
@@ -268,9 +287,10 @@ tests = [
 [[ability]]
 id = "agent.bic-and-bicfi"
 upstream = "Version-gated FinInstnId/BIC vs FinInstnId/BICFI across all credit transfer and direct debit schemas"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::agent_bic_and_bicfi",
     "conformance/fixtures/credit_transfer.json#sct-pain00100103-legacy",
     "conformance/fixtures/credit_transfer.json#sct-pain00100104",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
@@ -286,6 +306,7 @@ status = "diverged"
 core = true
 reason = "Rejects empty-string BICs instead of emitting empty BIC/BICFI tags, rejects missing BICs on BIC-only variant 2 schemas unless the omit flag is set, and omits optional CdtrAgt on pain.001.003.03 instead of emitting XSD-invalid NOTPROVIDED."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::agent_bic_optional",
     "conformance/fixtures/credit_transfer.json#sct-iban-only-notprovided",
     "conformance/fixtures/credit_transfer.json#sct-iban-only-omit-agents-dk-profile",
     "conformance/fixtures/credit_transfer.json#sct-empty-bic-string-php-quirk",
@@ -298,9 +319,10 @@ tests = [
 [[ability]]
 id = "credit-transfer.transaction"
 upstream = "ISO 20022 CdtTrfTxInf with PmtId (InstrId, EndToEndId, version-gated UETR), Amt/InstdAmt, CdtrAgt, Cdtr, and CdtrAcct"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::credit_transfer_transaction",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/credit_transfer.json#sct-creditor-structured-address-v9",
     "conformance/fixtures/credit_transfer.json#sct-pain00100108-reqd-exctn-dt-wrapped",
@@ -312,6 +334,7 @@ upstream = "Optional transaction-level CdtTrfTxInf/PmtTpInf (SvcLvl, LclInstrm, 
 status = "diverged"
 reason = "Rejects transaction-level LclInstrm on credit transfer variants pain.001.002.03 and pain.001.003.03, whose XSDs forbid LclInstrm, rather than emitting schema-invalid XML."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::credit_transfer_tx_payment_type",
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
     "conformance/fixtures/errors.json#error-invalid-tx-service-level",
 ]
@@ -319,8 +342,9 @@ tests = [
 [[ability]]
 id = "credit-transfer.purpose-code"
 upstream = "Optional transaction-level CdtTrfTxInf/Purp/Cd external purpose code"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::credit_transfer_purpose_code",
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
 ]
 
@@ -330,6 +354,7 @@ upstream = "Optional CdtTrfTxInf/Cdtr/PstlAdr (structured fields, version-gated 
 status = "diverged"
 reason = "Emits PstlAdr whenever any supported postal address field is non-empty and preserves literal \"0\" values; PHP omits PstlAdr unless Ctry or AdrLine is also provided and treats \"0\" as empty."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::credit_transfer_postal_address",
     "conformance/fixtures/credit_transfer.json#sct-creditor-structured-address-v9",
     "conformance/fixtures/credit_transfer.json#sct-creditor-structured-only-and-zero-address-php-quirk",
     "conformance/fixtures/credit_transfer.json#sct-pain00100103-legacy",
@@ -341,9 +366,10 @@ tests = [
 [[ability]]
 id = "direct-debit.transaction"
 upstream = "ISO 20022 DrctDbtTxInf with PmtId (InstrId, EndToEndId, version-gated UETR), InstdAmt, DrctDbtTx/MndtRltdInf (MndtId, DtOfSgntr), DbtrAgt, Dbtr, and DbtrAcct"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::direct_debit_transaction",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
     "conformance/fixtures/direct_debit.json#sdd-pain00800108-uetr-and-flr",
     "conformance/fixtures/direct_debit.json#sdd-pain00800102-legacy",
@@ -355,6 +381,7 @@ upstream = "Optional DrctDbtTxInf/Dbtr/PstlAdr (structured fields, version-gated
 status = "diverged"
 reason = "Preserves literal \"0\" values (such as ground floor \"0\" or building number \"0\") in structured debtor postal address fields instead of dropping them as empty."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::direct_debit_postal_address",
     "conformance/fixtures/direct_debit.json#sdd-creditor-and-debtor-addresses-and-ultimate-debtor",
     "conformance/fixtures/direct_debit.json#sdd-debtor-zero-building-floor-php-quirk",
     "conformance/fixtures/direct_debit.json#sdd-pain00800108-uetr-and-flr",
@@ -365,8 +392,9 @@ tests = [
 [[ability]]
 id = "direct-debit.ultimate-debtor"
 upstream = "Optional DrctDbtTxInf/UltmtDbtr/Nm on direct debit transactions"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::direct_debit_ultimate_debtor",
     "conformance/fixtures/direct_debit.json#sdd-creditor-and-debtor-addresses-and-ultimate-debtor",
 ]
 
@@ -377,6 +405,7 @@ status = "diverged"
 core = true
 reason = "Always emits OrgnlMndtId before OrgnlDbtrAcct per ISO 20022 XSD sequence order, and emits SMNDA under OrgnlDbtrAgt (or IBAN under OrgnlDbtrAcct) on pain.008.002.02 and pain.008.003.02 where OrgnlDbtrAcct/Id/Othr is schema-invalid."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::direct_debit_amendments",
     "conformance/fixtures/direct_debit.json#sdd-amendment-original-mandate-id",
     "conformance/fixtures/direct_debit.json#sdd-amendment-smnda-account-change",
     "conformance/fixtures/direct_debit.json#sdd-amendment-both-php-order-bug",
@@ -388,9 +417,10 @@ tests = [
 [[ability]]
 id = "remittance.unstructured"
 upstream = "Unstructured remittance information RmtInf/Ustrd on credit transfer and direct debit transactions"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::remittance_unstructured",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
 ]
@@ -398,9 +428,10 @@ tests = [
 [[ability]]
 id = "remittance.structured-scor"
 upstream = "Structured creditor reference RmtInf/Strd/CdtrRefInf (SCOR, optional Issr, Ref) taking precedence over Ustrd"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::remittance_structured_scor",
     "conformance/fixtures/credit_transfer.json#sct-structured-remittance-scor-with-issuer",
     "conformance/fixtures/credit_transfer.json#sct-structured-remittance-scor-no-issuer",
     "conformance/fixtures/direct_debit.json#sdd-structured-remittance-scor",
@@ -415,6 +446,8 @@ status = "diverged"
 core = true
 reason = "Enforces positive SEPA transaction amounts (1 to 99,999,999,999 cents) and checked integer arithmetic without floating-point rounding or overflow; PHP permits non-positive amounts and formats via floating-point division."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::value_amount",
+    "crates/laravel-rust-sepa-xml-core/tests/security.rs::exact_amounts_enforce_transaction_and_control_sum_bounds",
     "conformance/fixtures/utilities.json#amount-format-boundaries",
     "conformance/fixtures/credit_transfer.json#sct-multi-payment-blocks-and-batch-booking",
 ]
@@ -426,6 +459,8 @@ status = "diverged"
 core = true
 reason = "Uses an independently authored EPC217-08 and Unicode transliteration mapping rather than copying PHP's LGPL table; SEPA Basic Latin filtering and common European Latin transliterations match."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::sanitization_default",
+    "crates/laravel-rust-sepa-xml-core/tests/security.rs::default_sanitizer_removes_bidi_controls_emoji_and_non_latin",
     "conformance/fixtures/utilities.json#sanitize-basic-latin-preserved",
     "conformance/fixtures/utilities.json#sanitize-german-umlauts-and-eszett",
     "conformance/fixtures/utilities.json#sanitize-common-european-diacritics",
@@ -435,8 +470,10 @@ tests = [
 [[ability]]
 id = "sanitization.custom"
 upstream = "Custom, disabled (pass-through), and resettable text sanitiser strategies with unconditional XML escaping"
-status = "planned"
+status = "covered"
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::sanitization_custom",
+    "crates/laravel-rust-sepa-xml-core/tests/security.rs::custom_and_disabled_sanitizers_reject_xml_forbidden_characters",
     "conformance/fixtures/utilities.json#sanitize-custom-and-disabled-and-reset",
     "conformance/fixtures/credit_transfer.json#sct-xml-escaping-with-sanitizer-disabled",
 ]
@@ -448,6 +485,8 @@ status = "diverged"
 core = true
 reason = "Finalization is atomic so a failed render followed by retry never duplicates PmtInf blocks, output is a UTF-8 XML string with no mutable DOM handle exposed, and both SCT and SDD convenience builders support optional remittance and creditor-reference issuer consistently."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::builder_convenience_api",
+    "crates/laravel-rust-sepa-xml-core/tests/security.rs::failed_render_can_retry_without_duplicate_payments_or_totals",
     "conformance/fixtures/credit_transfer.json#sct-facade-defaults-and-idempotency",
     "conformance/fixtures/credit_transfer.json#sct-facade-default-due-date",
     "conformance/fixtures/credit_transfer.json#sct-facade-failed-render-retry-php-bug",
@@ -465,6 +504,7 @@ status = "diverged"
 core = true
 reason = "Also rejects empty direct debit payment blocks and direct debit transactions missing mandate ID or signature date with typed pre-render errors; PHP emits XSD-invalid XML or throws an unhandled runtime error at render time."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::validation_transfer_file",
     "conformance/fixtures/errors.json#error-empty-transfer-file",
     "conformance/fixtures/errors.json#error-sct-empty-payment-block",
     "conformance/fixtures/errors.json#error-sct-wrong-transfer-type",
@@ -481,6 +521,8 @@ upstream = "ISO 20022 schema validity checking returning boolean status and stru
 status = "diverged"
 reason = "Validates all 23 supported ISO 20022 schemas using built-in pure-code structural and datatype rules (with optional strict EPC mode) without bundling third-party XSD files or linking C libxml2."
 tests = [
+    "crates/laravel-rust-sepa-xml-core/tests/conformance.rs::validation_xsd",
+    "crates/laravel-rust-sepa-xml-core/tests/security.rs::baseline_and_epc_currency_name_and_identifier_rules_are_distinct",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
     "conformance/fixtures/errors.json#error-xsd-missing-file",

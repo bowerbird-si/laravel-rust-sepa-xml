@@ -1,0 +1,43 @@
+[package]
+name = "laravel-rust-sepa-xml-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+rust-version = "1.99"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+laravel-rust-sepa-xml-core = { path = "../crates/laravel-rust-sepa-xml-core" }
+
+[workspace]
+
+[[bin]]
+name = "sanitize"
+path = "fuzz_targets/sanitize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "callback_xml"
+path = "fuzz_targets/callback_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "format_and_amount"
+path = "fuzz_targets/format_and_amount.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serialize_and_validate"
+path = "fuzz_targets/serialize_and_validate.rs"
+test = false
+doc = false
+bench = false
