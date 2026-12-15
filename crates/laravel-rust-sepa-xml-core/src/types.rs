@@ -774,6 +774,7 @@ macro_rules! file_type {
         pub struct $name {
             pub(crate) options: FileOptions,
             pub(crate) payments: Vec<$payment>,
+            pub(crate) transaction_count: usize,
         }
 
         impl fmt::Debug for $name {
@@ -789,7 +790,11 @@ macro_rules! file_type {
             /// Creates an empty PHP-style transfer file with the default format.
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nassert!(", $example, ".payments().is_empty());\n```")]
             pub fn new(header: GroupHeader) -> Self {
-                Self { options: FileOptions::new(header, MessageFormat::$default()), payments: Vec::new() }
+                Self {
+                    options: FileOptions::new(header, MessageFormat::$default()),
+                    payments: Vec::new(),
+                    transaction_count: 0,
+                }
             }
 
             /// Returns the selected ISO 20022 format.
@@ -808,17 +813,14 @@ macro_rules! file_type {
                     "max_payment_blocks",
                     self.options.limits.max_payment_blocks(),
                 )?;
-                let current_txs: usize = self
-                    .payments
-                    .iter()
-                    .fold(0usize, |acc, block| acc.saturating_add(block.transfers.len()));
-                let total_txs = current_txs.saturating_add(payment.transfers.len());
+                let total_txs = self.transaction_count.saturating_add(payment.transfers.len());
                 crate::limits::check_limit(
                     total_txs,
                     "max_transactions",
                     self.options.limits.max_transactions(),
                 )?;
                 self.payments.push(payment);
+                self.transaction_count = total_txs;
                 Ok(())
             }
 
@@ -829,12 +831,16 @@ macro_rules! file_type {
             /// Checks PHP-style transfer file configuration and output limits.
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nassert_eq!(", $example, ".validate(), Err(SepaError::EmptyTransferFile));\n```")]
             pub fn validate(&self) -> Result<(), SepaError> {
-                crate::xml::$render(self, false).map(|_| ())
+                crate::xml::$render(self, false, false).map(|_| ())
             }
 
             /// Renders the document as UTF-8 XML, corresponding to PHP XML output.
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nassert!(", $example, ".as_xml().is_err());\n```")]
-            pub fn as_xml(&self) -> Result<String, SepaError> { crate::xml::$render(self, true) }
+            pub fn as_xml(&self) -> Result<String, SepaError> { crate::xml::$render(self, true, false) }
+
+            pub(crate) fn as_validated_xml(&self) -> Result<String, SepaError> {
+                crate::xml::$render(self, true, true)
+            }
 
             /// Checks the rendered document against built-in rules corresponding to PHP XSD validation.
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nassert!(", $example, ".validate_schema(ValidationMode::Iso20022).is_err());\n```")]

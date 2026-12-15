@@ -181,6 +181,7 @@ macro_rules! convenience {
                     transfer.transfer.end_to_end_id = Some(format!("{}{}", payment.id(), payment.transfers.len()));
                 }
                 payment.add_transfer(transfer);
+                self.file.transaction_count = count;
                 self.transaction_count = count;
                 Ok(())
             }
@@ -203,24 +204,12 @@ macro_rules! convenience {
 
             /// Renders and caches XML atomically, corresponding to the PHP facade's XML output.
             ///
-            /// Validates structural and ISO 20022 schema rules before caching so a failing document
-            /// leaves the builder open for repair.
+            /// Validates structural and ISO 20022 schema rules in a single pass before caching so a
+            /// failing document leaves the builder open for repair.
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nassert!(", $example, ".as_xml().is_err());\n```")]
             pub fn as_xml(&mut self) -> Result<&str, SepaError> {
                 if self.cached_xml.is_none() {
-                    let rendered = self.file.as_xml()?;
-                    let report = crate::schema::validate_rendered_document(
-                        &rendered,
-                        self.file.options.limits,
-                        self.file.options.bank_profile.omit_agent_if_bic_missing,
-                    )?;
-                    if !report.valid {
-                        return Err(SepaError::SchemaIncompatibility {
-                            rule: "schema_validation",
-                            payment_index: None,
-                            transaction_index: None,
-                        });
-                    }
+                    let rendered = self.file.as_validated_xml()?;
                     self.cached_xml = Some(rendered);
                 }
                 Ok(self.cached_xml.as_deref().unwrap_or_default())

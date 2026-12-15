@@ -280,6 +280,19 @@ fn parser_enforces_memory_budget_and_accepts_legitimate_batch() {
         })
     );
 
+    // Entity-encoded text and attribute buffers are budgeted before allocation.
+    let mut encoded_text =
+        String::from("<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.09\">");
+    for _ in 0..8 {
+        encoded_text.push_str("<a>");
+        encoded_text.push_str(&"&amp;".repeat(450));
+        encoded_text.push_str("</a>");
+    }
+    encoded_text.push_str("</Document>");
+    assert!(encoded_text.len() > 16 * 1024);
+    let tight_decode = Limits::default().with_max_xml_bytes(encoded_text.len());
+    assert!(validate_xml_with_limits(&encoded_text, ValidationMode::Iso20022, tight_decode).is_ok());
+
     let mut batch = CreditTransferBuilder::new("MSG-BATCH-100", "Example Corp");
     batch
         .add_payment_info("batch", payment("PMT-BATCH-100"))
@@ -294,6 +307,41 @@ fn parser_enforces_memory_budget_and_accepts_legitimate_batch() {
             .expect("validate within budget")
             .valid
     );
+}
+
+#[test]
+fn default_limits_finalize_100k_direct_debit_batch() {
+    let mut sdd = DirectDebitBuilder::new("MSG-100K", "Example Corp");
+    sdd.add_payment_info(
+        "batch",
+        DirectDebitPaymentInfo::new("PMT-1", "Example Corp", IBAN)
+            .with_bic(BIC)
+            .with_creditor_id(CREDITOR_ID)
+            .with_sequence_type(SequenceType::Rcur)
+            .with_due_date(date("2026-06-25")),
+    )
+    .expect("add payment");
+    let sign = date("2026-01-15");
+    for _ in 0..100_000 {
+        sdd.add_transfer(
+            "batch",
+            DirectDebitTransaction::new(
+                Amount::from_cents(100).expect("amount"),
+                "Jane Van Placeholder",
+                IBAN,
+            )
+            .with_bic(BIC)
+            .with_mandate_id("M1")
+            .with_mandate_sign_date(sign),
+        )
+        .expect("add transfer");
+    }
+    let xml = sdd
+        .as_xml()
+        .expect("100k direct debit batch fits default 64 MiB limits");
+    assert!(xml.len() <= Limits::default().max_xml_bytes());
+    assert!(xml.contains("<NbOfTxs>100000</NbOfTxs>"));
+    assert!(xml.contains("<CtrlSum>100000.00</CtrlSum>"));
 }
 
 #[test]

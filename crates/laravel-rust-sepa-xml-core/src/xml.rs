@@ -1,8 +1,10 @@
 use crate::{
     Amount, CreditTransferFile, CreditTransferTransaction, DirectDebitFile, DirectDebitTransaction, Limits,
-    LocalInstrument, MessageFormat, Remittance, SepaDate, SepaError, checked_control_sum, format_cents,
+    LocalInstrument, LocalInstrumentCode, MessageFormat, Remittance, SepaDate, SepaError,
+    checked_control_sum, format_cents,
     limits::check_limit,
     sanitize::check_raw,
+    schema,
     types::{FileOptions, Payment, PostalAddress, Transaction},
 };
 
@@ -13,6 +15,7 @@ const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 struct Writer<'a> {
     options: &'a FileOptions,
     xml: Option<String>,
+    validate_schema: bool,
     bytes: usize,
     depth: usize,
     payment: Option<usize>,
@@ -20,10 +23,11 @@ struct Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
-    fn new(options: &'a FileOptions, store_xml: bool) -> Self {
+    fn new(options: &'a FileOptions, store_xml: bool, validate_schema: bool) -> Self {
         Self {
             options,
             xml: store_xml.then(String::new),
+            validate_schema,
             bytes: 0,
             depth: 0,
             payment: None,
@@ -137,6 +141,9 @@ impl<'a> Writer<'a> {
                 field: tag,
                 max: max_chars,
             });
+        }
+        if self.validate_schema && !schema::check_emitted_leaf(tag, value, attrs, &self.options.format) {
+            return Err(self.incompatible("schema_validation"));
         }
         if value.is_empty() && attrs.is_empty() {
             self.indent()?;
@@ -425,7 +432,13 @@ fn address(w: &mut Writer<'_>, adr: &PostalAddress, origin: bool) -> Result<(), 
                 w.text("Ctry", country)?;
             }
         }
+        let mut emitted_lines = 0usize;
+        let max_lines = if w.format().variant() == 1 { 7 } else { 2 };
         for line in lines.iter().filter(|line| !line.is_empty()) {
+            emitted_lines += 1;
+            if w.validate_schema && emitted_lines > max_lines {
+                return Err(w.incompatible("schema_validation"));
+            }
             w.text("AdrLine", line)?;
         }
         Ok(())
@@ -623,8 +636,9 @@ fn totals<'a, T: 'a>(
 pub(crate) fn render_credit_transfer(
     file: &CreditTransferFile,
     store_xml: bool,
+    validate_schema: bool,
 ) -> Result<String, SepaError> {
-    let mut w = Writer::new(&file.options, store_xml);
+    let mut w = Writer::new(&file.options, store_xml, validate_schema);
     let format = w
         .format()
         .canonical_name()
@@ -675,8 +689,12 @@ pub(crate) fn render_credit_transfer(
     Ok(w.xml.unwrap_or_default())
 }
 
-pub(crate) fn render_direct_debit(file: &DirectDebitFile, store_xml: bool) -> Result<String, SepaError> {
-    let mut w = Writer::new(&file.options, store_xml);
+pub(crate) fn render_direct_debit(
+    file: &DirectDebitFile,
+    store_xml: bool,
+    validate_schema: bool,
+) -> Result<String, SepaError> {
+    let mut w = Writer::new(&file.options, store_xml, validate_schema);
     let format = w
         .format()
         .canonical_name()
@@ -697,6 +715,12 @@ pub(crate) fn render_direct_debit(file: &DirectDebitFile, store_xml: bool) -> Re
                 let creditor_id = nonempty(&p.creditor_id).ok_or_else(|| w.required("CdtrSchmeId"))?;
                 payment_header(w, payment, subtotal.count, subtotal.sum, "DD")?;
                 payment_type(w, payment, |w| {
+                    if w.validate_schema
+                        && w.format().variant() != 1
+                        && p.local_instrument == LocalInstrumentCode::Cor1
+                    {
+                        return Err(w.incompatible("local_instrument_not_supported"));
+                    }
                     w.coded("LclInstrm", p.local_instrument.code())?;
                     w.text("SeqTp", seq.code())
                 })?;
@@ -712,7 +736,20 @@ pub(crate) fn render_direct_debit(file: &DirectDebitFile, store_xml: bool) -> Re
                     w.element("Id", |w| {
                         w.element("PrvtId", |w| {
                             w.element("Othr", |w| {
-                                w.required_text("Id", creditor_id, true)?;
+                                let sanitized = w.options.sanitizer.apply_checked(
+                                    creditor_id,
+                                    "Id",
+                                    w.options.limits.max_string_bytes(),
+                                )?;
+                                if sanitized.is_empty() {
+                                    return Err(w.required("Id"));
+                                }
+                                if w.validate_schema
+                                    && !schema::check_creditor_identifier(&sanitized, w.format())
+                                {
+                                    return Err(w.incompatible("schema_validation"));
+                                }
+                                w.text("Id", &sanitized)?;
                                 w.element("SchmeNm", |w| w.text("Prtry", "SEPA"))
                             })
                         })

@@ -1,6 +1,6 @@
 # Validation and sanitisation
 
-Validate generated or external SEPA XML against all 23 ISO 20022 schemas without C `libxml2`, sanitise text to EPC217-08 Basic Latin, and format exact integer amounts and calendar dates.
+Validate generated or external SEPA XML across the SEPA element subset of all 23 ISO 20022 schemas without C `libxml2`, sanitise text to EPC217-08 Basic Latin, and format exact integer amounts and calendar dates.
 
 ## Built-in ISO 20022 and strict EPC validation
 

@@ -17,7 +17,7 @@ SEPA XML payment files move money when uploaded to a bank or clearing house. Eve
 - **Atomic finalization:** convenience builders validate and serialize without mutating counters or duplicating payment blocks on error, and freeze after a successful render (`SepaError::AlreadyFinalized`).
 - **Privacy in diagnostics:** `SepaError`, `SchemaValidationError`, and redacted `Debug` implementations on payment models never echo raw IBANs, BICs, creditor IDs, counterparty names, or amounts.
 - **Safe Laravel download headers:** `SepaXmlResponse` always sets `Content-Type: application/xml; charset=utf-8`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`, and rejects oversized (> 255 bytes), blank, header-injection, and path-separator attachment filenames.
-- **Bounded XML parsing:** `validate_xml` and `validate_xml_with_limits` reject non-`<Document>` roots at the opening tag, reject DTD/`<!DOCTYPE` and custom entities, enforce nesting depth (`32`) and parser memory budgets derived from `max_xml_bytes`.
+- **Bounded XML parsing:** `validate_xml` and `validate_xml_with_limits` reject non-`<Document>` roots at the opening tag, reject DTD/`<!DOCTYPE` and custom entities, enforce nesting depth (`32`) and pre-allocation parser memory budgets derived from `max_xml_bytes`. On external XML, `Limits` enforces `max_xml_bytes`, `max_payment_blocks`, `max_transactions`, and the derived `max_parser_bytes` budget; `max_string_bytes` applies on the generation path.
 
 ## Resource limits
 

@@ -6,7 +6,6 @@ const MAX_DEPTH: usize = 32;
 const MAX_NODES: usize = 4_000_000;
 const MAX_ATTRIBUTES: usize = 16;
 const MIN_PARSER_BYTES: usize = 16 * 1024;
-const MAX_PARSER_BYTES: usize = 128 * 1024 * 1024;
 
 pub(super) struct Node<'a> {
     pub name: &'a str,
@@ -38,9 +37,7 @@ pub(super) fn parse(xml: &str, max_xml_bytes: usize) -> Result<Node<'_>, SepaErr
         return Err(invalid("xml_character"));
     }
     let source = xml.strip_prefix('\u{feff}').unwrap_or(xml);
-    let max_parser_bytes = max_xml_bytes
-        .saturating_mul(4)
-        .clamp(MIN_PARSER_BYTES, MAX_PARSER_BYTES);
+    let max_parser_bytes = max_xml_bytes.saturating_mul(4).max(MIN_PARSER_BYTES);
     let mut parser = Parser {
         input: source,
         count: 0,
@@ -75,8 +72,107 @@ struct Parser<'a> {
 
 impl<'a> Parser<'a> {
     fn account(&mut self, bytes: usize) -> Result<(), SepaError> {
-        self.mem_bytes = self.mem_bytes.saturating_add(bytes);
-        check_limit(self.mem_bytes, "max_parser_bytes", self.max_parser_bytes)
+        self.mem_bytes = self
+            .mem_bytes
+            .checked_add(bytes)
+            .filter(|&total| total <= self.max_parser_bytes)
+            .ok_or(SepaError::LimitExceeded {
+                limit: "max_parser_bytes",
+                max: self.max_parser_bytes,
+            })?;
+        Ok(())
+    }
+
+    fn push_attr(
+        &mut self,
+        attrs: &mut Vec<(&'a str, Cow<'a, str>)>,
+        entry: (&'a str, Cow<'a, str>),
+    ) -> Result<(), SepaError> {
+        if attrs.len() == attrs.capacity() {
+            let grow = attrs.capacity().max(1);
+            self.account(grow.saturating_mul(std::mem::size_of::<(&'a str, Cow<'a, str>)>()))?;
+            attrs.reserve_exact(grow);
+        }
+        attrs.push(entry);
+        Ok(())
+    }
+
+    fn reserve_child(&mut self, children: &mut Vec<Node<'a>>) -> Result<(), SepaError> {
+        if children.len() == children.capacity() {
+            let grow = children.capacity().max(1);
+            self.account(grow.saturating_mul(std::mem::size_of::<Node<'a>>()))?;
+            children.reserve_exact(grow);
+        }
+        Ok(())
+    }
+
+    fn normalize(&mut self, value: &'a str, attribute: bool) -> Result<Cow<'a, str>, SepaError> {
+        let needs_cr = value.contains('\r');
+        let needs_attr = attribute && value.contains(['\n', '\t']);
+        if !needs_cr && !needs_attr {
+            return Ok(Cow::Borrowed(value));
+        }
+        // Normalization never produces more bytes than the input slice.
+        self.account(value.len())?;
+        let mut out = String::with_capacity(value.len());
+        push_normalized(&mut out, value, attribute);
+        Ok(Cow::Owned(out))
+    }
+
+    fn decode(&mut self, mut value: &'a str, attribute: bool) -> Result<Cow<'a, str>, SepaError> {
+        if !value.contains('&') {
+            return self.normalize(value, attribute);
+        }
+        // XML entity decoding never exceeds the encoded input byte length.
+        self.account(value.len())?;
+        let mut result = String::with_capacity(value.len());
+        while let Some((literal, reference)) = value.split_once('&') {
+            push_normalized(&mut result, literal, attribute);
+            let (entity, rest) = reference
+                .split_once(';')
+                .ok_or_else(|| invalid("unterminated_entity"))?;
+            result.push(match entity {
+                "amp" => '&',
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                _ => numeric_reference(entity).ok_or_else(|| invalid("unsupported_entity"))?,
+            });
+            value = rest;
+        }
+        push_normalized(&mut result, value, attribute);
+        Ok(Cow::Owned(result))
+    }
+
+    fn append_text(&mut self, target: &mut Cow<'a, str>, text: Cow<'a, str>) -> Result<(), SepaError> {
+        if target.is_empty() {
+            *target = text;
+            return Ok(());
+        }
+        if text.is_empty() {
+            return Ok(());
+        }
+        match target {
+            Cow::Borrowed(existing) => {
+                let needed = existing.len().saturating_add(text.len());
+                self.account(needed)?;
+                let mut owned = String::with_capacity(needed);
+                owned.push_str(existing);
+                owned.push_str(&text);
+                *target = Cow::Owned(owned);
+            }
+            Cow::Owned(owned) => {
+                let needed = owned.len().saturating_add(text.len());
+                if needed > owned.capacity() {
+                    let grow = needed.saturating_sub(owned.capacity()).max(owned.capacity());
+                    self.account(grow)?;
+                    owned.reserve_exact(grow);
+                }
+                owned.push_str(&text);
+            }
+        }
+        Ok(())
     }
     fn spaces(&mut self) -> bool {
         let rest = self.input.trim_start_matches(whitespace);
@@ -213,7 +309,9 @@ impl<'a> Parser<'a> {
         check_limit(depth, "max_xml_depth", MAX_DEPTH)?;
         self.count += 1;
         check_limit(self.count, "max_xml_nodes", MAX_NODES)?;
-        self.account(std::mem::size_of::<Node<'a>>())?;
+        if depth == 1 {
+            self.account(std::mem::size_of::<Node<'a>>())?;
+        }
         if !self.eat("<") || self.input.starts_with('!') {
             return Err(invalid("expected_element"));
         }
@@ -244,13 +342,9 @@ impl<'a> Parser<'a> {
                 return Err(invalid("duplicate_attribute"));
             }
             self.equals()?;
-            let value = decode(self.quoted()?, true)?;
-            let owned_bytes = match &value {
-                Cow::Owned(s) => s.len(),
-                Cow::Borrowed(_) => 0,
-            };
-            self.account(std::mem::size_of::<(&'a str, Cow<'a, str>)>().saturating_add(owned_bytes))?;
-            node.attrs.push((name, value));
+            let quoted = self.quoted()?;
+            let value = self.decode(quoted, true)?;
+            self.push_attr(&mut node.attrs, (name, value))?;
         }
         loop {
             if self.eat("</") {
@@ -273,12 +367,12 @@ impl<'a> Parser<'a> {
                     .split_once("]]>")
                     .ok_or_else(|| invalid("unclosed_cdata"))?;
                 self.input = rest;
-                let extra = append(&mut node.text, normalize(text, false));
-                if extra > 0 {
-                    self.account(extra)?;
-                }
+                let normalized = self.normalize(text, false)?;
+                self.append_text(&mut node.text, normalized)?;
             } else if self.input.starts_with('<') {
-                node.children.push(self.element(depth + 1)?);
+                self.reserve_child(&mut node.children)?;
+                let child = self.element(depth + 1)?;
+                node.children.push(child);
             } else {
                 let (text, rest) = self
                     .input
@@ -287,34 +381,29 @@ impl<'a> Parser<'a> {
                     return Err(invalid("cdata_end_in_text"));
                 }
                 self.input = rest;
-                let extra = append(&mut node.text, decode(text, false)?);
-                if extra > 0 {
-                    self.account(extra)?;
-                }
+                let decoded = self.decode(text, false)?;
+                self.append_text(&mut node.text, decoded)?;
             }
         }
     }
 }
 
-fn append<'a>(target: &mut Cow<'a, str>, text: Cow<'a, str>) -> usize {
-    if target.is_empty() {
-        let extra = match &text {
-            Cow::Owned(s) => s.len(),
-            Cow::Borrowed(_) => 0,
-        };
-        *target = text;
-        extra
-    } else if !text.is_empty() {
-        let was_borrowed = matches!(target, Cow::Borrowed(_));
-        let prev = target.len();
-        target.to_mut().push_str(&text);
-        if was_borrowed {
-            prev.saturating_add(text.len())
+fn push_normalized(out: &mut String, value: &str, attribute: bool) {
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        let normalized = if c == '\r' {
+            if chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            '\n'
         } else {
-            text.len()
+            c
+        };
+        if attribute && matches!(normalized, '\n' | '\t') {
+            out.push(' ');
+        } else {
+            out.push(normalized);
         }
-    } else {
-        0
     }
 }
 
@@ -331,43 +420,6 @@ fn name_character(c: char) -> bool {
     name_start(c)
         || c.is_ascii_digit()
         || matches!(c, '-' | '.' | '\u{b7}' | '\u{300}'..='\u{36f}' | '\u{203f}'..='\u{2040}')
-}
-
-fn normalize(value: &str, attribute: bool) -> Cow<'_, str> {
-    let line_endings = if value.contains('\r') {
-        Cow::Owned(value.replace("\r\n", "\n").replace('\r', "\n"))
-    } else {
-        Cow::Borrowed(value)
-    };
-    if attribute && line_endings.contains(['\n', '\t']) {
-        Cow::Owned(line_endings.replace(['\n', '\t'], " "))
-    } else {
-        line_endings
-    }
-}
-
-fn decode(mut value: &str, attribute: bool) -> Result<Cow<'_, str>, SepaError> {
-    if !value.contains('&') {
-        return Ok(normalize(value, attribute));
-    }
-    let mut result = String::new();
-    while let Some((literal, reference)) = value.split_once('&') {
-        result.push_str(&normalize(literal, attribute));
-        let (entity, rest) = reference
-            .split_once(';')
-            .ok_or_else(|| invalid("unterminated_entity"))?;
-        result.push(match entity {
-            "amp" => '&',
-            "lt" => '<',
-            "gt" => '>',
-            "quot" => '"',
-            "apos" => '\'',
-            _ => numeric_reference(entity).ok_or_else(|| invalid("unsupported_entity"))?,
-        });
-        value = rest;
-    }
-    result.push_str(&normalize(value, attribute));
-    Ok(Cow::Owned(result))
 }
 
 fn numeric_reference(entity: &str) -> Option<char> {

@@ -73,12 +73,38 @@ pub fn validate_xml_with_limits(
     validate_xml_internal(xml, mode, limits, false)
 }
 
-pub(crate) fn validate_rendered_document(
-    xml: &str,
-    limits: Limits,
-    allow_omitted_agents: bool,
-) -> Result<SchemaValidationResult, SepaError> {
-    validate_xml_internal(xml, ValidationMode::Iso20022, limits, allow_omitted_agents)
+pub(crate) fn check_emitted_leaf(
+    tag: &str,
+    value: &str,
+    attrs: &[(&str, &str)],
+    format: &MessageFormat,
+) -> bool {
+    let variant_one = format.variant() == 1;
+    match tag {
+        "IBAN" => iban(value),
+        "BIC" => bic(value, false),
+        "BICFI" => bic(value, true),
+        "UETR" => uetr(value),
+        "Ccy" => uppercase(value, 3) && (variant_one || value == "EUR"),
+        "Ctry" => uppercase(value, 2),
+        "CreDtTm" => date_time(value),
+        "Dt" | "ReqdExctnDt" | "ReqdColltnDt" | "DtOfSgntr" => date(value),
+        "InstdAmt" => {
+            attrs.len() == 1
+                && attrs[0].0 == "Ccy"
+                && uppercase(attrs[0].1, 3)
+                && (variant_one || attrs[0].1 == "EUR")
+        }
+        "MsgId" | "PmtInfId" | "InstrId" | "EndToEndId" | "Ref" | "Issr" | "Id" => {
+            variant_one || value.chars().all(basic_latin)
+        }
+        "MndtId" | "OrgnlMndtId" => variant_one || (value.chars().all(basic_latin) && !value.contains(' ')),
+        _ => true,
+    }
+}
+
+pub(crate) fn check_creditor_identifier(value: &str, format: &MessageFormat) -> bool {
+    format.variant() == 1 || creditor_identifier(value)
 }
 
 fn validate_xml_internal(

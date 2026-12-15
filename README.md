@@ -105,7 +105,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-sepa-xml/blob/main/
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-74 tests · 85 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
+75 tests · 85 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
