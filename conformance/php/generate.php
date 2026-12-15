@@ -73,6 +73,7 @@ function dispatch(array $case): array
         $result = match ($case['fn']) {
             'credit_transfer' => runCreditTransfer($case),
             'credit_transfer_facade' => runCreditTransferFacade($case),
+            'credit_transfer_facade_failed_render_retry' => runCreditTransferFacadeFailedRenderRetry($case),
             'direct_debit' => runDirectDebit($case),
             'direct_debit_facade' => runDirectDebitFacade($case),
             'message_format_parse' => runMessageFormatParse($case),
@@ -130,35 +131,65 @@ function buildGroupHeader(array $cfg): GroupHeader
 }
 
 /**
- * Freeze <CreDtTm> to a deterministic timestamp while preserving exact XML formatting,
- * then validate against the official ISO 20022 XSD bundled with the pinned PHP package.
+ * Freeze <CreDtTm> (and optional relative default due date) to deterministic values,
+ * normalise XML whitespace, and assert XSD validity against the official ISO 20022 XSD.
  *
- * @return array{ok: true, pain_format: string, xml: string, xsd_valid: bool, xsd_errors: list<string>}
+ * @param array<string, mixed> $case
+ * @return array<string, mixed>
  */
-function finalizeXmlOutput(string $rawXml, string $painFormat, string $frozenCreDtTm, ?string $expectedFormatRegex = null): array
+function finalizeXmlOutput(string $rawXml, string $painFormat, array $case): array
 {
+    $frozenCreDtTm = (string) ($case['frozen_creation_date_time'] ?? '2026-06-15T10:30:00+00:00');
+    $expectedFormatRegex = $case['expected_cre_dt_tm_regex'] ?? null;
+    $expectXsdValid = (bool) ($case['expect_xsd_valid'] ?? true);
+
     $dom = new DOMDocument('1.0', 'UTF-8');
     $dom->preserveWhiteSpace = false;
     $dom->formatOutput = true;
     if (!$dom->loadXML($rawXml)) {
-        throw new RuntimeException('Generated XML failed to parse.');
+        throw new RuntimeException("Case {$case['id']}: generated XML failed to parse.");
     }
 
     $xpath = new DOMXPath($dom);
     $xpath->registerNamespace('ns', 'urn:iso:std:iso:20022:tech:xsd:' . $painFormat);
     $nodes = $xpath->query('//ns:GrpHdr/ns:CreDtTm');
     if ($nodes === false || $nodes->length !== 1) {
-        throw new RuntimeException('Expected exactly one <CreDtTm> node.');
+        throw new RuntimeException("Case {$case['id']}: expected exactly one <CreDtTm> node.");
     }
     $creDtTmNode = $nodes->item(0);
     if ($expectedFormatRegex !== null && !preg_match($expectedFormatRegex, $creDtTmNode->textContent)) {
         throw new RuntimeException(sprintf(
-            'Generated CreDtTm "%s" did not match expected format regex "%s".',
+            'Case %s: generated CreDtTm "%s" did not match expected format regex "%s".',
+            $case['id'],
             $creDtTmNode->textContent,
             $expectedFormatRegex
         ));
     }
     $creDtTmNode->textContent = $frozenCreDtTm;
+
+    $extra = [];
+    if (isset($case['verify_default_due_date_offset_days'])) {
+        $offsetDays = (int) $case['verify_default_due_date_offset_days'];
+        $expectedDate = (new DateTimeImmutable('today'))->modify(sprintf('%+d day', $offsetDays))->format('Y-m-d');
+        $frozenDueDate = (string) ($case['frozen_due_date'] ?? '2026-06-20');
+        $dateNodes = $xpath->query('//ns:PmtInf/ns:ReqdExctnDt/ns:Dt | //ns:PmtInf/ns:ReqdExctnDt[not(ns:Dt)] | //ns:PmtInf/ns:ReqdColltnDt');
+        if ($dateNodes === false || $dateNodes->length === 0) {
+            throw new RuntimeException("Case {$case['id']}: expected due date node.");
+        }
+        foreach ($dateNodes as $dn) {
+            if ($dn->textContent !== $expectedDate) {
+                throw new RuntimeException(sprintf(
+                    'Case %s: expected default due date %s (offset %+d days), got %s.',
+                    $case['id'],
+                    $expectedDate,
+                    $offsetDays,
+                    $dn->textContent
+                ));
+            }
+            $dn->textContent = $frozenDueDate;
+        }
+        $extra['default_due_date_offset_days'] = $offsetDays;
+    }
 
     $xml = (string) $dom->saveXML();
     $xml = str_replace("\r\n", "\n", $xml);
@@ -169,14 +200,24 @@ function finalizeXmlOutput(string $rawXml, string $painFormat, string $frozenCre
     }
 
     $xsdErrors = validateXmlAgainstXsd($xml, $schemaPath);
+    $xsdValid = $xsdErrors === [];
+    if ($xsdValid !== $expectXsdValid) {
+        throw new RuntimeException(sprintf(
+            'Case %s: expected xsd_valid=%s but got %s (errors: %s)',
+            $case['id'],
+            $expectXsdValid ? 'true' : 'false',
+            $xsdValid ? 'true' : 'false',
+            json_encode($xsdErrors)
+        ));
+    }
 
-    return [
+    return array_merge([
         'ok' => true,
         'pain_format' => $painFormat,
         'xml' => $xml,
-        'xsd_valid' => $xsdErrors === [],
+        'xsd_valid' => $xsdValid,
         'xsd_errors' => $xsdErrors,
-    ];
+    ], $extra);
 }
 
 /**
@@ -260,8 +301,8 @@ function runCreditTransfer(array $case): array
                 $tx['name'],
                 $tx['end_to_end_id'] ?? null
             );
-            if (isset($tx['bic'])) {
-                $t->setBic($tx['bic']);
+            if (array_key_exists('bic', $tx) && $tx['bic'] !== null) {
+                $t->setBic((string) $tx['bic']);
             }
             if (isset($tx['currency'])) {
                 $t->setCurrency($tx['currency']);
@@ -332,12 +373,7 @@ function runCreditTransfer(array $case): array
     }
     $file->accept($builder);
 
-    return finalizeXmlOutput(
-        $builder->asXml(),
-        $painFormat,
-        $case['frozen_creation_date_time'] ?? '2026-06-15T10:30:00+00:00',
-        $case['expected_cre_dt_tm_regex'] ?? null
-    );
+    return finalizeXmlOutput($builder->asXml(), $painFormat, $case);
 }
 
 /**
@@ -372,11 +408,42 @@ function runCreditTransferFacade(array $case): array
         throw new RuntimeException('Facade asXML() was not idempotent.');
     }
 
-    return finalizeXmlOutput(
-        $xml1,
-        $painFormat,
-        $case['frozen_creation_date_time'] ?? '2026-06-15T10:30:00+00:00'
+    return finalizeXmlOutput($xml1, $painFormat, $case);
+}
+
+/**
+ * Demonstrates PHP's failed-render retry bug: calling asXML() on an empty SCT payment block
+ * throws InvalidTransferFileConfiguration after already flushing the payment into the transfer file;
+ * adding a transaction and retrying asXML() then duplicates <PmtInf>.
+ *
+ * @param array<string, mixed> $case
+ * @return array<string, mixed>
+ */
+function runCreditTransferFacadeFailedRenderRetry(array $case): array
+{
+    $painFormat = $case['pain_format'] ?? 'pain.001.001.09';
+    $facade = TransferFileFacadeFactory::createCustomerCredit(
+        $case['group_header']['message_id'],
+        $case['group_header']['initiating_party_name'],
+        $painFormat
     );
+    $facade->addPaymentInfo('batch1', $case['payment_info']);
+
+    $firstError = null;
+    try {
+        $facade->asXML();
+    } catch (Throwable $e) {
+        $firstError = get_class($e) . ': ' . $e->getMessage();
+    }
+    if ($firstError === null) {
+        throw new RuntimeException('Expected initial render on empty batch to fail.');
+    }
+
+    $facade->addTransfer('batch1', $case['transfer']);
+    $out = finalizeXmlOutput($facade->asXML(), $painFormat, $case);
+    $out['first_render_error'] = $firstError;
+
+    return $out;
 }
 
 /**
@@ -439,8 +506,8 @@ function runDirectDebit(array $case): array
                 $tx['name'],
                 $tx['end_to_end_id'] ?? null
             );
-            if (isset($tx['bic'])) {
-                $t->setBic($tx['bic']);
+            if (array_key_exists('bic', $tx) && $tx['bic'] !== null) {
+                $t->setBic((string) $tx['bic']);
             }
             if (isset($tx['currency'])) {
                 $t->setCurrency($tx['currency']);
@@ -514,12 +581,7 @@ function runDirectDebit(array $case): array
     }
     $file->accept($builder);
 
-    return finalizeXmlOutput(
-        $builder->asXml(),
-        $painFormat,
-        $case['frozen_creation_date_time'] ?? '2026-06-15T10:30:00+00:00',
-        $case['expected_cre_dt_tm_regex'] ?? null
-    );
+    return finalizeXmlOutput($builder->asXml(), $painFormat, $case);
 }
 
 /**
@@ -554,11 +616,7 @@ function runDirectDebitFacade(array $case): array
         throw new RuntimeException('Facade asXML() was not idempotent.');
     }
 
-    return finalizeXmlOutput(
-        $xml1,
-        $painFormat,
-        $case['frozen_creation_date_time'] ?? '2026-06-15T10:30:00+00:00'
-    );
+    return finalizeXmlOutput($xml1, $painFormat, $case);
 }
 
 /**
@@ -756,6 +814,18 @@ function runErrorScenario(array $case): array
             $tx = new CustomerDirectDebitTransferInformation(100, 'BE00000000000001', 'Jane Van Placeholder');
             $tx->setMandateId('MNDT-ERR-2');
             $tx->setMandateSignDate(new DateTimeImmutable('2026-01-15'));
+            $pi->addTransfer($tx);
+            $file->addPaymentInformation($pi);
+            DomBuilderFactory::createDomBuilder($file, 'pain.008.001.09');
+            break;
+
+        case 'sdd_missing_mandate_sign_date':
+            $file = new CustomerDirectDebitTransferFile(new GroupHeader('MSG-ERR-5B', 'Example Corp'));
+            $pi = new PaymentInformation('PMT-NO-MDATE', 'BE00000000000000', 'TESTBEB0', 'Example Corp');
+            $pi->setSequenceType(PaymentInformation::S_ONEOFF);
+            $pi->setCreditorId('BE00ZZZ0000000001');
+            $tx = new CustomerDirectDebitTransferInformation(100, 'BE00000000000001', 'Jane Van Placeholder');
+            $tx->setMandateId('MNDT-ERR-3');
             $pi->addTransfer($tx);
             $file->addPaymentInformation($pi);
             DomBuilderFactory::createDomBuilder($file, 'pain.008.001.09');

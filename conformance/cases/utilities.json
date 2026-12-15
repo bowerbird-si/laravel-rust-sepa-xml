@@ -37,7 +37,7 @@
     {
       "id": "sanitize-german-umlauts-and-eszett",
       "fn": "sanitize",
-      "input": "ÄÖÜäöüß"
+      "input": "Äpfel Öl Über Bäckerei Größe Straße"
     },
     {
       "id": "sanitize-common-european-diacritics",

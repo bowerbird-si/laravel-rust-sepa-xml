@@ -89,6 +89,14 @@
             }
         },
         {
+            "id": "error-sdd-missing-mandate-sign-date",
+            "out": {
+                "ok": false,
+                "error_class": "Error",
+                "error_message": "Call to a member function format() on null"
+            }
+        },
+        {
             "id": "error-facade-duplicate-payment",
             "out": {
                 "ok": false,

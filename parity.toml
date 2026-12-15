@@ -23,7 +23,7 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 75
+count = 85
 source = "self"
 
 [parity]
@@ -39,8 +39,9 @@ verified = 2026-12-15
 [[ability]]
 id = "format.parse"
 upstream = "Parse and validate ISO 20022 message format identifiers (type, subtype, variant, version)"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Parses any well-formed four-part identifier, but rejects unsupported formats outside the 23-format catalogue at render and schema-validation time with a typed error rather than rendering unverified XML."
 tests = [
     "conformance/fixtures/utilities.json#format-parse-pain00100109",
     "conformance/fixtures/utilities.json#format-parse-pain00800302",
@@ -174,7 +175,9 @@ tests = [
     "conformance/fixtures/credit_transfer.json#sct-pain00100103-legacy",
     "conformance/fixtures/credit_transfer.json#sct-pain00100108-reqd-exctn-dt-wrapped",
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
+    "conformance/fixtures/credit_transfer.json#sct-facade-default-due-date",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
+    "conformance/fixtures/direct_debit.json#sdd-facade-default-due-date",
     "conformance/fixtures/errors.json#error-facade-invalid-due-date",
 ]
 
@@ -192,8 +195,9 @@ tests = [
 [[ability]]
 id = "payment-info.local-instrument"
 upstream = "PmtInf/PmtTpInf/LclInstrm with Cd (CORE, B2B, COR1; default CORE for direct debit) or Prtry"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Rejects payment-block LclInstrm on credit transfer variants pain.001.002.03 and pain.001.003.03, whose XSDs forbid LclInstrm, rather than emitting schema-invalid XML."
 tests = [
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
@@ -229,17 +233,20 @@ tests = [
 [[ability]]
 id = "payment-info.creditor-postal-address"
 upstream = "Optional Cdtr/PstlAdr structured postal address on direct debit payment blocks"
-status = "planned"
+status = "diverged"
+reason = "Preserves literal \"0\" values in structured creditor postal address fields instead of dropping them as empty."
 tests = [
     "conformance/fixtures/direct_debit.json#sdd-creditor-and-debtor-addresses-and-ultimate-debtor",
     "conformance/fixtures/direct_debit.json#sdd-pain00800202-variant2",
+    "conformance/fixtures/direct_debit.json#sdd-debtor-zero-building-floor-php-quirk",
 ]
 
 [[ability]]
 id = "payment-info.sequence-type"
 upstream = "Required PmtInf/PmtTpInf/SeqTp (FRST, RCUR, OOFF, FNAL) on direct debit payment blocks"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Restricts SeqTp to the four SEPA sequence types (FRST, RCUR, OOFF, FNAL) via a typed enum instead of accepting arbitrary non-empty strings before rendering."
 tests = [
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",
     "conformance/fixtures/direct_debit.json#sdd-sequence-types-and-b2b",
@@ -275,11 +282,13 @@ tests = [
 [[ability]]
 id = "agent.bic-optional"
 upstream = "IBAN-only flows without BIC: default Othr/Id=NOTPROVIDED fallback or opt-in omission of DbtrAgt/CdtrAgt"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Rejects empty-string BICs instead of emitting empty BIC/BICFI tags, rejects missing BICs on BIC-only variant 2 schemas unless the omit flag is set, and omits optional CdtrAgt on pain.001.003.03 instead of emitting XSD-invalid NOTPROVIDED."
 tests = [
     "conformance/fixtures/credit_transfer.json#sct-iban-only-notprovided",
     "conformance/fixtures/credit_transfer.json#sct-iban-only-omit-agents-dk-profile",
+    "conformance/fixtures/credit_transfer.json#sct-empty-bic-string-php-quirk",
     "conformance/fixtures/direct_debit.json#sdd-iban-only-notprovided",
     "conformance/fixtures/direct_debit.json#sdd-bank-profile-omit-ctrl-sum-and-agents",
 ]
@@ -300,7 +309,8 @@ tests = [
 [[ability]]
 id = "credit-transfer.tx-payment-type"
 upstream = "Optional transaction-level CdtTrfTxInf/PmtTpInf (SvcLvl, LclInstrm, CtgyPurp)"
-status = "planned"
+status = "diverged"
+reason = "Rejects transaction-level LclInstrm on credit transfer variants pain.001.002.03 and pain.001.003.03, whose XSDs forbid LclInstrm, rather than emitting schema-invalid XML."
 tests = [
     "conformance/fixtures/credit_transfer.json#sct-payment-type-priority-local-category-origin-id",
     "conformance/fixtures/errors.json#error-invalid-tx-service-level",
@@ -321,6 +331,7 @@ status = "diverged"
 reason = "Emits PstlAdr whenever any supported postal address field is non-empty and preserves literal \"0\" values; PHP omits PstlAdr unless Ctry or AdrLine is also provided and treats \"0\" as empty."
 tests = [
     "conformance/fixtures/credit_transfer.json#sct-creditor-structured-address-v9",
+    "conformance/fixtures/credit_transfer.json#sct-creditor-structured-only-and-zero-address-php-quirk",
     "conformance/fixtures/credit_transfer.json#sct-pain00100103-legacy",
     "conformance/fixtures/credit_transfer.json#sct-pain00100203-variant2",
 ]
@@ -341,9 +352,11 @@ tests = [
 [[ability]]
 id = "direct-debit.postal-address"
 upstream = "Optional DrctDbtTxInf/Dbtr/PstlAdr (structured fields, version-gated Flr for v8+, Ctry, and AdrLine)"
-status = "planned"
+status = "diverged"
+reason = "Preserves literal \"0\" values (such as ground floor \"0\" or building number \"0\") in structured debtor postal address fields instead of dropping them as empty."
 tests = [
     "conformance/fixtures/direct_debit.json#sdd-creditor-and-debtor-addresses-and-ultimate-debtor",
+    "conformance/fixtures/direct_debit.json#sdd-debtor-zero-building-floor-php-quirk",
     "conformance/fixtures/direct_debit.json#sdd-pain00800108-uetr-and-flr",
     "conformance/fixtures/direct_debit.json#sdd-pain00800102-legacy",
     "conformance/fixtures/direct_debit.json#sdd-pain00800202-variant2",
@@ -359,14 +372,15 @@ tests = [
 
 [[ability]]
 id = "direct-debit.amendments"
-upstream = "Direct debit mandate amendments (AmdmntInd=true, AmdmntInfDtls with OrgnlMndtId and OrgnlDbtrAcct SMNDA)"
+upstream = "Direct debit mandate amendments (AmdmntInd=true, AmdmntInfDtls with OrgnlMndtId and OrgnlDbtrAcct/OrgnlDbtrAgt SMNDA)"
 status = "diverged"
 core = true
-reason = "Always emits OrgnlMndtId before OrgnlDbtrAcct inside AmdmntInfDtls per the ISO 20022 XSD sequence; PHP emits OrgnlDbtrAcct before OrgnlMndtId, which fails XSD validation when both are present."
+reason = "Always emits OrgnlMndtId before OrgnlDbtrAcct per ISO 20022 XSD sequence order, and emits SMNDA under OrgnlDbtrAgt (or IBAN under OrgnlDbtrAcct) on pain.008.002.02 and pain.008.003.02 where OrgnlDbtrAcct/Id/Othr is schema-invalid."
 tests = [
     "conformance/fixtures/direct_debit.json#sdd-amendment-original-mandate-id",
     "conformance/fixtures/direct_debit.json#sdd-amendment-smnda-account-change",
     "conformance/fixtures/direct_debit.json#sdd-amendment-both-php-order-bug",
+    "conformance/fixtures/direct_debit.json#sdd-pain00800302-amendment-smnda-php-bug",
 ]
 
 # --- Remittance Information ---
@@ -430,11 +444,15 @@ tests = [
 [[ability]]
 id = "builder.convenience-api"
 upstream = "Single-shot high-level credit transfer and direct debit builders with named payment blocks, defaults, idempotent rendering, and post-render immutability"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Finalization is atomic so a failed render followed by retry never duplicates PmtInf blocks, output is a UTF-8 XML string with no mutable DOM handle exposed, and both SCT and SDD convenience builders support optional remittance and creditor-reference issuer consistently."
 tests = [
     "conformance/fixtures/credit_transfer.json#sct-facade-defaults-and-idempotency",
+    "conformance/fixtures/credit_transfer.json#sct-facade-default-due-date",
+    "conformance/fixtures/credit_transfer.json#sct-facade-failed-render-retry-php-bug",
     "conformance/fixtures/direct_debit.json#sdd-facade-defaults-and-idempotency",
+    "conformance/fixtures/direct_debit.json#sdd-facade-default-due-date",
     "conformance/fixtures/errors.json#error-facade-duplicate-payment",
     "conformance/fixtures/errors.json#error-facade-unknown-payment",
     "conformance/fixtures/errors.json#error-facade-mutate-after-finalize",
@@ -445,20 +463,23 @@ id = "validation.transfer-file"
 upstream = "Structural pre-render validation of payment blocks, transaction types, sequence types, creditor IDs, and mandates"
 status = "diverged"
 core = true
-reason = "Also rejects empty direct debit payment blocks and direct debit transactions missing mandate ID or signature date with typed errors; PHP only rejects empty credit transfer blocks and fails late on missing mandate dates."
+reason = "Also rejects empty direct debit payment blocks and direct debit transactions missing mandate ID or signature date with typed pre-render errors; PHP emits XSD-invalid XML or throws an unhandled runtime error at render time."
 tests = [
     "conformance/fixtures/errors.json#error-empty-transfer-file",
     "conformance/fixtures/errors.json#error-sct-empty-payment-block",
     "conformance/fixtures/errors.json#error-sct-wrong-transfer-type",
     "conformance/fixtures/errors.json#error-sdd-missing-sequence-type",
     "conformance/fixtures/errors.json#error-sdd-missing-creditor-id",
+    "conformance/fixtures/errors.json#error-sdd-missing-mandate-sign-date",
+    "conformance/fixtures/direct_debit.json#sdd-empty-payment-block-php-bug",
+    "conformance/fixtures/direct_debit.json#sdd-missing-mandate-id-php-bug",
 ]
 
 [[ability]]
 id = "validation.xsd"
 upstream = "ISO 20022 schema validity checking returning boolean status and structured error list"
 status = "diverged"
-reason = "Validates all 23 supported ISO 20022 schemas using built-in pure-code structural and datatype rules without bundling third-party XSD files or linking C libxml2."
+reason = "Validates all 23 supported ISO 20022 schemas using built-in pure-code structural and datatype rules (with optional strict EPC mode) without bundling third-party XSD files or linking C libxml2."
 tests = [
     "conformance/fixtures/credit_transfer.json#sct-default-pain00100109-basic",
     "conformance/fixtures/direct_debit.json#sdd-default-pain00800109-core-frst",

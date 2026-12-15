@@ -66,6 +66,12 @@
       "expect_error": true
     },
     {
+      "id": "error-sdd-missing-mandate-sign-date",
+      "fn": "error_scenario",
+      "scenario": "sdd_missing_mandate_sign_date",
+      "expect_error": true
+    },
+    {
       "id": "error-facade-duplicate-payment",
       "fn": "error_scenario",
       "scenario": "facade_duplicate_payment",

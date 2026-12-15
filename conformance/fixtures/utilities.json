@@ -140,7 +140,7 @@
             "id": "sanitize-german-umlauts-and-eszett",
             "out": {
                 "ok": true,
-                "result": "AeOeUeaeoeuess"
+                "result": "Aepfel Oel Ueber Baeckerei Groesse Strasse"
             }
         },
         {
