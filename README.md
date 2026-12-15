@@ -52,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The same program is [`crates/laravel-rust-sepa-xml/examples/quickstart.rs`](https://github.com/bowerbird-si/laravel-rust-sepa-xml/blob/main/crates/laravel-rust-sepa-xml/examples/quickstart.rs);
+The same program is [`crates/laravel-rust-sepa-xml/examples/quickstart.rs`](crates/laravel-rust-sepa-xml/examples/quickstart.rs);
 CI builds and runs it.
 
 ## PHP parity
@@ -82,7 +82,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - **Default character-set sanitisation (`sanitization.default`):** Uses an independently authored EPC217-08 and Unicode transliteration mapping rather than copying the upstream package's LGPL-licensed mapping table; SEPA Basic Latin filtering and common European Latin transliterations match.
 - **Convenience builder finalization and output (`builder.convenience-api`):** Finalization is atomic so a failed render followed by adding transactions and retrying never duplicates `<PmtInf>` blocks; rendering returns a UTF-8 XML string (no mutable DOM tree handle is exposed); and both credit transfer and direct debit convenience builders support optional structured remittance (with optional issuer) or unstructured remittance consistently.
 - **Pre-render structural validation (`validation.transfer-file`):** Rejects empty direct debit payment blocks and direct debit transactions missing `<MndtId>` or `<DtOfSgntr>` with typed pre-render validation errors instead of emitting XSD-invalid XML or crashing late at render time.
-- **ISO 20022 schema validation (`validation.xsd`):** Validates all 23 supported ISO 20022 `pain.001` and `pain.008` schemas via built-in pure-code structural and datatype checks (separating base ISO 20022 XSD validity from optional strict EPC mode) without bundling third-party XSD files or linking C `libxml2`.
+- **ISO 20022 schema validation (`validation.xsd`):** Validates the SEPA payment-initiation element subset across all 23 supported ISO 20022 `pain.001` and `pain.008` schemas via built-in pure-code structural and datatype checks (separating base ISO 20022 XSD rules from optional strict EPC mode) without bundling third-party XSD files or linking C `libxml2`.
 
 ## Provenance
 
@@ -105,7 +105,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-sepa-xml/blob/main/
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-67 tests · 85 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
+74 tests · 85 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

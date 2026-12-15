@@ -29,7 +29,9 @@ fuzz_target!(|data: &[u8]| {
         Err(
             SepaError::InvalidXmlCharacter { .. }
             | SepaError::LimitExceeded { .. }
-            | SepaError::MissingRequiredField { .. },
+            | SepaError::FieldTooLong { .. }
+            | SepaError::MissingRequiredField { .. }
+            | SepaError::SchemaIncompatibility { .. },
         ) => {}
         Err(error) => panic!("Unexpected error: {error}"),
     }

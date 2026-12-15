@@ -18,9 +18,10 @@ Diagnose `SepaError` variants, schema validation failures, and common bank porta
 | `SepaError::SchemaIncompatibility` | Used a feature forbidden by the selected legacy variant: `<LclInstrm>` on `pain.001.002.03`/`003.03`, or missing BIC on `pain.001.002.03`/`pain.008.002.02` with `omit_agent_if_bic_missing = false`. | Switch to a variant 1 format (such as `pain.001.001.09`), supply a BIC, or enable the bank-profile omit flag when targeting a compatible profile. |
 | `SepaError::DuplicatePaymentBlock` / `UnknownPaymentBlock` | Reused a payment block name or added a transfer to a block name that does not exist on a convenience builder. | Use unique block names and call `add_payment_info` before `add_transfer`. |
 | `SepaError::AlreadyFinalized` | Tried to mutate a `CreditTransferBuilder` or `DirectDebitBuilder` after `as_xml()` succeeded. | Create a new builder for each file; `as_xml()` can still be called repeatedly to read the cached XML. |
-| `SepaError::LimitExceeded` | Exceeded `max_payment_blocks`, `max_transactions`, `max_xml_bytes`, or `max_string_bytes`. | Reduce input size or raise the ceiling explicitly via `Limits`. |
+| `SepaError::LimitExceeded` | Exceeded `max_payment_blocks`, `max_transactions`, `max_xml_bytes`, `max_parser_bytes`, `max_string_bytes`, or `max_address_lines`. | Reduce input size or raise the ceiling explicitly via `Limits`. |
+| `SepaError::FieldTooLong` | An identifier or text field exceeded its ISO 20022 character limit (for example `MsgId` > 35 characters). | Shorten the reported `field` to at most `max` characters; financial identifiers are never silently truncated. |
 | `SepaError::InvalidXmlCharacter` | A raw field or custom/disabled sanitizer output contained an XML 1.0 forbidden control character (`U+0000`–`U+0008`, `U+000B`, `U+000C`, `U+000E`–`U+001F`, `U+FFFE`, `U+FFFF`). | Use `Sanitizer::default_sepa()` or strip forbidden control characters before returning from a custom callback. |
-| `SepaXmlResponseError::InvalidFilename` | Attachment filename was blank or contained control characters, `/`, `\`, `"`, or `;`. | Pass a plain basename such as `"sepa-2026-06.xml"`. |
+| `SepaXmlResponseError::InvalidFilename` | Attachment filename was blank, exceeded 255 bytes, or contained control characters, `/`, `\`, `"`, or `;`. | Pass a plain basename up to 255 UTF-8 bytes such as `"sepa-2026-06.xml"`. |
 
 ## Frequently asked questions
 

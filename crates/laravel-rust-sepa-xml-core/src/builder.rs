@@ -6,6 +6,15 @@ use crate::{
     Sanitizer, SchemaValidationResult, SepaDate, SepaError, ValidationMode, limits::check_limit,
 };
 
+fn decimal_digits(mut value: usize) -> usize {
+    let mut digits = 1;
+    while value >= 10 {
+        value /= 10;
+        digits += 1;
+    }
+    digits
+}
+
 macro_rules! convenience {
     ($(#[$docs:meta])* $name:ident, $file:ident, $payment:ident, $transfer:ident,
         $default:ident, $today_offset:expr, $batch:expr, $example:literal, $payment_example:literal, $transfer_example:literal
@@ -122,9 +131,20 @@ macro_rules! convenience {
                 let limits = self.file.options.limits;
                 check_limit(name.len(), "max_string_bytes", limits.max_string_bytes())?;
                 if self.names.contains_key(&name) { return Err(SepaError::DuplicatePaymentBlock); }
-                check_limit(payment.payment.id.len(), "max_string_bytes", limits.max_string_bytes())?;
+                check_limit(
+                    self.file.payments.len().saturating_add(1),
+                    "max_payment_blocks",
+                    limits.max_payment_blocks(),
+                )?;
                 let count = self.transaction_count.saturating_add(payment.transfers.len());
                 check_limit(count, "max_transactions", limits.max_transactions())?;
+                check_limit(payment.payment.id.len(), "max_string_bytes", limits.max_string_bytes())?;
+                for (index, tx) in payment.transfers.iter().enumerate() {
+                    if tx.transfer.end_to_end_id.is_none() {
+                        let generated_len = payment.payment.id.len().saturating_add(decimal_digits(index));
+                        check_limit(generated_len, "max_string_bytes", limits.max_string_bytes())?;
+                    }
+                }
                 if payment.payment.due_date.is_none() {
                     payment.payment.due_date = Some(self.today.add_days($today_offset)?);
                 }
@@ -149,12 +169,17 @@ macro_rules! convenience {
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nlet mut builder = ", $example, ";\nbuilder.add_payment_info(\"batch\", ", $payment_example, ")?;\nbuilder.add_transfer(\"batch\", ", $transfer_example, ")?;\n# Ok::<(), SepaError>(())\n```")]
             pub fn add_transfer(&mut self, name: &str, mut transfer: $transfer) -> Result<(), SepaError> {
                 self.ensure_open()?;
-                check_limit(name.len(), "max_string_bytes", self.file.options.limits.max_string_bytes())?;
+                let limits = self.file.options.limits;
+                check_limit(name.len(), "max_string_bytes", limits.max_string_bytes())?;
                 let payment = self.names.get(name).and_then(|index| self.file.payments.get_mut(*index))
                     .ok_or(SepaError::UnknownPaymentBlock)?;
                 let count = self.transaction_count.saturating_add(1);
-                check_limit(count, "max_transactions", self.file.options.limits.max_transactions())?;
-                transfer.transfer.end_to_end_id.get_or_insert_with(|| format!("{}{}", payment.id(), payment.transfers.len()));
+                check_limit(count, "max_transactions", limits.max_transactions())?;
+                if transfer.transfer.end_to_end_id.is_none() {
+                    let generated_len = payment.id().len().saturating_add(decimal_digits(payment.transfers.len()));
+                    check_limit(generated_len, "max_string_bytes", limits.max_string_bytes())?;
+                    transfer.transfer.end_to_end_id = Some(format!("{}{}", payment.id(), payment.transfers.len()));
+                }
                 payment.add_transfer(transfer);
                 self.transaction_count = count;
                 Ok(())
@@ -177,13 +202,28 @@ macro_rules! convenience {
             }
 
             /// Renders and caches XML atomically, corresponding to the PHP facade's XML output.
+            ///
+            /// Validates structural and ISO 20022 schema rules before caching so a failing document
+            /// leaves the builder open for repair.
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nassert!(", $example, ".as_xml().is_err());\n```")]
             pub fn as_xml(&mut self) -> Result<&str, SepaError> {
-                let xml = match &mut self.cached_xml {
-                    Some(xml) => xml,
-                    cache @ None => cache.insert(self.file.as_xml()?),
-                };
-                Ok(xml)
+                if self.cached_xml.is_none() {
+                    let rendered = self.file.as_xml()?;
+                    let report = crate::schema::validate_rendered_document(
+                        &rendered,
+                        self.file.options.limits,
+                        self.file.options.bank_profile.omit_agent_if_bic_missing,
+                    )?;
+                    if !report.valid {
+                        return Err(SepaError::SchemaIncompatibility {
+                            rule: "schema_validation",
+                            payment_index: None,
+                            transaction_index: None,
+                        });
+                    }
+                    self.cached_xml = Some(rendered);
+                }
+                Ok(self.cached_xml.as_deref().unwrap_or_default())
             }
 
             fn ensure_open(&self) -> Result<(), SepaError> {

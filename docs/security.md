@@ -16,7 +16,8 @@ SEPA XML payment files move money when uploaded to a bank or clearing house. Eve
 - **Exact integer arithmetic:** `Amount` accepts only integer minor units (`1..=99_999_999_999` cents). Control sums use checked arithmetic (`checked_control_sum`) with an 18-digit ISO 20022 ceiling (`SepaError::AmountOverflow`).
 - **Atomic finalization:** convenience builders validate and serialize without mutating counters or duplicating payment blocks on error, and freeze after a successful render (`SepaError::AlreadyFinalized`).
 - **Privacy in diagnostics:** `SepaError`, `SchemaValidationError`, and redacted `Debug` implementations on payment models never echo raw IBANs, BICs, creditor IDs, counterparty names, or amounts.
-- **Safe Laravel download headers:** `SepaXmlResponse` always sets `Content-Type: application/xml; charset=utf-8`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`, and rejects header-injection characters and path separators in attachment filenames.
+- **Safe Laravel download headers:** `SepaXmlResponse` always sets `Content-Type: application/xml; charset=utf-8`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`, and rejects oversized (> 255 bytes), blank, header-injection, and path-separator attachment filenames.
+- **Bounded XML parsing:** `validate_xml` and `validate_xml_with_limits` reject non-`<Document>` roots at the opening tag, reject DTD/`<!DOCTYPE` and custom entities, enforce nesting depth (`32`) and parser memory budgets derived from `max_xml_bytes`.
 
 ## Resource limits
 
@@ -41,6 +42,6 @@ Every document enforces configurable bounds via `Limits` (default values shown):
 Four LibFuzzer targets with committed seed corpora live under `fuzz/`:
 
 - `sanitize` — exercises `default_sanitize` on arbitrary inputs.
-- `callback_xml` — exercises custom/disabled sanitizer trust boundaries and XML escaping.
-- `format_and_amount` — exercises `MessageFormat::parse`, `SepaDate`, `SepaDateTime`, and `Amount`.
-- `serialize_and_validate` — exercises full `pain.001` / `pain.008` serialization and `validate_xml` round-trips.
+- `callback_xml` — exercises custom sanitizer callback trust boundaries, field bounds, and XML escaping.
+- `format_and_amount` — exercises `MessageFormat::parse`, `format_cents`, and `Amount::from_cents`.
+- `serialize_and_validate` — exercises `SepaDate::parse_flexible`, `SepaDateTime::parse_rfc3339`, default and disabled sanitizers, full `pain.001` / `pain.008` serialization, and `validate_xml` round-trips.

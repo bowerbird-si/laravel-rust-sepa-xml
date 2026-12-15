@@ -4,10 +4,12 @@ Validate generated or external SEPA XML against all 23 ISO 20022 schemas without
 
 ## Built-in ISO 20022 and strict EPC validation
 
-Call `validate_xml(xml, mode)`, `file.validate_schema(mode)`, or `builder.validate_schema(mode)` to verify a document against the rules for its declared `pain` schema:
+Call `validate_xml(xml, mode)`, `validate_xml_with_limits(xml, mode, limits)`, `file.validate_schema(mode)`, or `builder.validate_schema(mode)` to verify a document against the rules for its declared `pain` schema.
 
-- **`ValidationMode::Iso20022`** checks base ISO 20022 XSD structure, child element sequence order, version-gated tags, datatype patterns (`IBAN2007Identifier`, `BIC`/`BICFI`, `CountryCode`, `UUIDv4Identifier`, `ISODate`, `ISODateTime`, field lengths), and `<NbOfTxs>` / `<CtrlSum>` arithmetic consistency. Variant 1 permits non-EUR ISO 4217 currencies (such as `CHF`) and 140-character party names; variants 2 and 3 enforce `EUR`, 70-character party names, and SEPA restricted identifier rules.
-- **`ValidationMode::StrictEpc`** enforces all base ISO 20022 rules plus EPC132-08 / EPC130-08 / EPC131-08 restrictions on every version: `EUR`-only currency, 70-character party names (`<Nm>`), SEPA Basic Latin restricted identifiers, and `RestrictedPersonIdentifierSEPA` on `<CdtrSchmeId>`.
+The built-in validator covers the SEPA payment-initiation element subset across all 23 supported `pain.001` and `pain.008` schemas without bundling third-party XSD files or linking C `libxml2`. For documents that use optional non-SEPA ISO 20022 extensions or proprietary bank XSDs, validate the rendered XML string with an external XSD validator.
+
+- **`ValidationMode::Iso20022`** checks base ISO 20022 XSD structure for the SEPA element subset, child element sequence order, version-gated tags, optional `<PmtInf><CtrlSum>`, `<ReqdExctnDt>` `<Dt>` or `<DtTm>` choices on `pain.001.001.08+`, datatype patterns (`IBAN2007Identifier`, `BIC`/`BICFI`, `CountryCode`, `UUIDv4Identifier`, `ISODate`, `ISODateTime`, field lengths), and `<NbOfTxs>` / `<CtrlSum>` arithmetic consistency. Variant 1 permits non-EUR ISO 4217 currencies (such as `CHF`), up to 7 `<AdrLine>` elements, and 140-character party names; variants 2 and 3 enforce `EUR`, up to 2 `<AdrLine>` elements, 70-character party names, and SEPA restricted identifier rules.
+- **`ValidationMode::StrictEpc`** enforces all base ISO 20022 rules plus EPC132-08 / EPC130-08 / EPC131-08 restrictions on every version: `EUR`-only currency, positive amounts up to `999999999.99` with 2 fractional digits, required `<PmtInf><CtrlSum>`, `<ReqdExctnDt><Dt>` (no `<DtTm>`), 70-character party names (`<Nm>`), at most 2 `<AdrLine>` elements, `<TwnNm>` and `<Ctry>` required whenever any structured `<PstlAdr>` field is present, single-scheme `CORE` or `B2B` (no `COR1` and no mixed schemes) on `pain.008`, SEPA Basic Latin restricted identifiers, and `RestrictedPersonIdentifierSEPA` on `<CdtrSchmeId>`.
 
 ```rust
 use laravel_rust_sepa_xml::{ValidationMode, validate_xml};

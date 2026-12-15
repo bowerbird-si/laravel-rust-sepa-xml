@@ -20,5 +20,5 @@ pub use error::*;
 pub use format::*;
 pub use limits::*;
 pub use sanitize::*;
-pub use schema::{validate_credit_transfer, validate_direct_debit, validate_xml};
+pub use schema::{validate_credit_transfer, validate_direct_debit, validate_xml, validate_xml_with_limits};
 pub use types::*;

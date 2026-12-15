@@ -10,11 +10,15 @@ use libfuzzer_sys::fuzz_target;
 const IBAN: &str = "BE00000000000000";
 const BIC: &str = "TESTBEB0XXX";
 
-fn exercise(result: Result<&str, SepaError>, limits: Limits, transaction: &str) {
+fn exercise(result: Result<&str, SepaError>, limits: Limits, transaction: &str, expect_valid: bool) {
     if let Ok(xml) = result {
         assert!(xml.len() <= limits.max_xml_bytes());
         assert_eq!(xml.matches(transaction).count(), 1);
-        assert!(validate_xml(xml, ValidationMode::Iso20022).is_ok());
+        let iso = validate_xml(xml, ValidationMode::Iso20022);
+        assert!(iso.is_ok());
+        if expect_valid {
+            assert!(iso.is_ok_and(|report| report.valid));
+        }
         assert!(validate_xml(xml, ValidationMode::StrictEpc).is_ok());
     }
 }
@@ -74,7 +78,7 @@ fuzz_target!(|data: &[u8]| {
                 )
                 .is_ok()
         );
-        exercise(builder.as_xml(), limits, "<CdtTrfTxInf>");
+        exercise(builder.as_xml(), limits, "<CdtTrfTxInf>", true);
     } else {
         let mut builder = DirectDebitBuilder::new(id, name);
         assert!(builder.set_format(format).is_ok());
@@ -103,6 +107,6 @@ fuzz_target!(|data: &[u8]| {
                 )
                 .is_ok()
         );
-        exercise(builder.as_xml(), limits, "<DrctDbtTxInf>");
+        exercise(builder.as_xml(), limits, "<DrctDbtTxInf>", true);
     }
 });

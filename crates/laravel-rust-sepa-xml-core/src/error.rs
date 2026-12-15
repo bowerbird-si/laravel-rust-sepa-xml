@@ -71,6 +71,13 @@ pub enum SepaError {
         /// Maximum permitted value.
         max: usize,
     },
+    /// A field exceeds its ISO 20022 character length limit.
+    FieldTooLong {
+        /// Static name of the affected XML field.
+        field: &'static str,
+        /// Maximum permitted Unicode scalar count.
+        max: usize,
+    },
     /// A string contains a character forbidden in XML 1.0.
     InvalidXmlCharacter {
         /// Static name of the affected XML field.

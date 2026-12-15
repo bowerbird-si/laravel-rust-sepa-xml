@@ -1,7 +1,7 @@
 mod parser;
 
 use crate::{
-    CreditTransferFile, DirectDebitFile, Limits, MessageFormat, SchemaValidationError,
+    CreditTransferFile, DirectDebitFile, Limits, MAX_CENTS, MIN_CENTS, MessageFormat, SchemaValidationError,
     SchemaValidationResult, SepaDate, SepaDateTime, SepaError, ValidationMode,
     limits::check_limit,
     sanitize::basic_latin,
@@ -11,6 +11,9 @@ use parser::Node;
 
 const MAX_ERRORS: usize = 64;
 const SCALE: u128 = 100_000;
+const CENTS_TO_SCALE: u128 = SCALE / 100;
+const MIN_STRICT_SCALED: u128 = (MIN_CENTS as u128) * CENTS_TO_SCALE;
+const MAX_STRICT_SCALED: u128 = (MAX_CENTS as u128) * CENTS_TO_SCALE;
 
 /// Checks a supported SEPA document using built-in rules corresponding to PHP XSD validation.
 ///
@@ -52,10 +55,37 @@ pub fn validate_direct_debit(
     file.validate_schema(mode)
 }
 
-pub(crate) fn validate_xml_with_limits(
+/// Checks a supported SEPA document using built-in rules and custom resource limits,
+/// corresponding to PHP XSD validation with bounded parser memory.
+///
+/// ```
+/// use laravel_rust_sepa_xml_core::{Limits, ValidationMode, validate_xml_with_limits};
+/// let xml = r#"<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.09"/>"#;
+/// let limits = Limits::default().with_max_xml_bytes(4096);
+/// assert!(!validate_xml_with_limits(xml, ValidationMode::Iso20022, limits)?.valid);
+/// # Ok::<(), laravel_rust_sepa_xml_core::SepaError>(())
+/// ```
+pub fn validate_xml_with_limits(
     xml: &str,
     mode: ValidationMode,
     limits: Limits,
+) -> Result<SchemaValidationResult, SepaError> {
+    validate_xml_internal(xml, mode, limits, false)
+}
+
+pub(crate) fn validate_rendered_document(
+    xml: &str,
+    limits: Limits,
+    allow_omitted_agents: bool,
+) -> Result<SchemaValidationResult, SepaError> {
+    validate_xml_internal(xml, ValidationMode::Iso20022, limits, allow_omitted_agents)
+}
+
+fn validate_xml_internal(
+    xml: &str,
+    mode: ValidationMode,
+    limits: Limits,
+    allow_omitted_agents: bool,
 ) -> Result<SchemaValidationResult, SepaError> {
     let root = parser::parse(xml, limits.max_xml_bytes())?;
     if root.name != "Document" {
@@ -76,6 +106,8 @@ pub(crate) fn validate_xml_with_limits(
     let mut validator = Validator {
         format,
         mode,
+        allow_omitted_agents,
+        sdd_scheme: None,
         errors: Vec::new(),
     };
     let initiation = if validator.format.is_credit_transfer() {
@@ -227,6 +259,8 @@ const fn many(tag: &'static str, kind: Kind, min: usize, max: usize) -> Slot {
 struct Validator {
     format: MessageFormat,
     mode: ValidationMode,
+    allow_omitted_agents: bool,
+    sdd_scheme: Option<&'static str>,
     errors: Vec<SchemaValidationError>,
 }
 
@@ -371,7 +405,7 @@ impl Validator {
             SepaProprietary => self.shape(node, path, &[one("Prtry", Fixed("SEPA"))]),
             ServiceLevel => self.shape(node, path, &[one("Cd", Fixed("SEPA"))]),
             LocalInstrument => {
-                let codes = if variant_one {
+                let codes = if variant_one && !(self.strict() && !credit) {
                     &["CORE", "B2B", "COR1"][..]
                 } else {
                     &["CORE", "B2B"][..]
@@ -379,12 +413,34 @@ impl Validator {
                 let code = node.child("Cd");
                 let options = [one("Cd", Code), one("Prtry", Text(35))];
                 self.choice(node, path, if credit { &options } else { &options[..1] });
-                if code.is_some_and(|n| !codes.contains(&n.text.as_ref())) {
-                    self.error(path, "local_instrument_code", "Unsupported local instrument code");
+                if let Some(code_node) = code {
+                    let value = code_node.text.as_ref();
+                    if !codes.contains(&value) {
+                        self.error(path, "local_instrument_code", "Unsupported local instrument code");
+                    } else if self.strict() && !credit {
+                        let canonical = if value == "CORE" { "CORE" } else { "B2B" };
+                        match self.sdd_scheme {
+                            None => self.sdd_scheme = Some(canonical),
+                            Some(first) if first != canonical => {
+                                self.error(
+                                    path,
+                                    "single_sdd_scheme",
+                                    "Strict EPC direct debit messages must use one local instrument scheme",
+                                );
+                            }
+                            Some(_) => {}
+                        }
+                    }
                 }
             }
             CodeWrapper => self.shape(node, path, &[one("Cd", Code)]),
-            Execution => self.shape(node, path, &[one("Dt", Date)]),
+            Execution => {
+                if self.strict() {
+                    self.shape(node, path, &[one("Dt", Date)]);
+                } else {
+                    self.choice(node, path, &[one("Dt", Date), one("DtTm", DateTime)]);
+                }
+            }
             Postal => self.postal(node, path),
             Account { original, currency } => {
                 let options = [one("Id", AccountId { original }), optional("Ccy", Currency)];
@@ -499,6 +555,19 @@ impl Validator {
         slots.extend([optional("PstCd", Text(16)), optional("TwnNm", Text(35))]);
         slots.extend(tail);
         self.shape(node, path, &slots);
+        if self.strict() {
+            let has_structured = node
+                .children
+                .iter()
+                .any(|child| matches!(child.name, "StrtNm" | "BldgNb" | "Flr" | "PstCd" | "TwnNm"));
+            if has_structured && (node.child("TwnNm").is_none() || node.child("Ctry").is_none()) {
+                self.error(
+                    path,
+                    "epc_structured_address",
+                    "Strict EPC structured addresses require TwnNm and Ctry",
+                );
+            }
+        }
     }
 
     fn payment_type(&mut self, node: &Node<'_>, path: &str, transaction: bool) {
@@ -530,7 +599,11 @@ impl Validator {
             one("PmtMtd", Fixed(if credit { "TRF" } else { "DD" })),
             optional("BtchBookg", Bool),
             one("NbOfTxs", Count),
-            one("CtrlSum", Sum),
+            if self.strict() {
+                one("CtrlSum", Sum)
+            } else {
+                optional("CtrlSum", Sum)
+            },
             one("PmtTpInf", PaymentType { transaction: false }),
         ];
         if credit {
@@ -565,14 +638,16 @@ impl Validator {
                 ),
             ]);
         }
+        let agent_kind = Agent {
+            other: self.format.allows_other_agent(agent),
+            smnda: false,
+        };
         slots.extend([
-            one(
-                agent,
-                Agent {
-                    other: self.format.allows_other_agent(agent),
-                    smnda: false,
-                },
-            ),
+            if self.allow_omitted_agents {
+                optional(agent, agent_kind)
+            } else {
+                one(agent, agent_kind)
+            },
             one("ChrgBr", Fixed("SLEV")),
         ]);
         if credit {
@@ -603,7 +678,7 @@ impl Validator {
                     one("PmtId", TransferId),
                     optional("PmtTpInf", PaymentType { transaction: true }),
                     one("Amt", AmountWrapper),
-                    if self.format.variant() == 2 {
+                    if self.format.variant() == 2 && !self.allow_omitted_agents {
                         one("CdtrAgt", agent)
                     } else {
                         optional("CdtrAgt", agent)
@@ -622,13 +697,23 @@ impl Validator {
                     one("PmtId", TransferId),
                     one("InstdAmt", Amount),
                     one("DrctDbtTx", DirectDebit),
-                    one(
-                        "DbtrAgt",
-                        Agent {
-                            other: self.format.allows_other_agent("DbtrAgt"),
-                            smnda: false,
-                        },
-                    ),
+                    if self.allow_omitted_agents {
+                        optional(
+                            "DbtrAgt",
+                            Agent {
+                                other: self.format.allows_other_agent("DbtrAgt"),
+                                smnda: false,
+                            },
+                        )
+                    } else {
+                        one(
+                            "DbtrAgt",
+                            Agent {
+                                other: self.format.allows_other_agent("DbtrAgt"),
+                                smnda: false,
+                            },
+                        )
+                    },
                     one("Dbtr", Party),
                     one("DbtrAcct", account),
                     optional("UltmtDbtr", Party),
@@ -656,7 +741,7 @@ impl Validator {
             Amount => decimal(text).is_some_and(|number| {
                 number.total_digits <= 18
                     && number.fraction_digits <= if restricted { 2 } else { 5 }
-                    && (!restricted || (1000..=999_999_999_999_000).contains(&number.scaled))
+                    && (!restricted || (MIN_STRICT_SCALED..=MAX_STRICT_SCALED).contains(&number.scaled))
             }),
             Fixed(expected) => text == expected,
             Name => length(text, if restricted { 70 } else { 140 }),

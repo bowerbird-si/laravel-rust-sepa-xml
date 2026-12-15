@@ -5,6 +5,8 @@ use crate::{SepaError, limits::check_limit, sanitize::xml_char};
 const MAX_DEPTH: usize = 32;
 const MAX_NODES: usize = 4_000_000;
 const MAX_ATTRIBUTES: usize = 16;
+const MIN_PARSER_BYTES: usize = 16 * 1024;
+const MAX_PARSER_BYTES: usize = 128 * 1024 * 1024;
 
 pub(super) struct Node<'a> {
     pub name: &'a str,
@@ -36,9 +38,14 @@ pub(super) fn parse(xml: &str, max_xml_bytes: usize) -> Result<Node<'_>, SepaErr
         return Err(invalid("xml_character"));
     }
     let source = xml.strip_prefix('\u{feff}').unwrap_or(xml);
+    let max_parser_bytes = max_xml_bytes
+        .saturating_mul(4)
+        .clamp(MIN_PARSER_BYTES, MAX_PARSER_BYTES);
     let mut parser = Parser {
         input: source,
         count: 0,
+        mem_bytes: 0,
+        max_parser_bytes,
     };
     if let Some(after_target) = parser.input.strip_prefix("<?xml")
         && after_target.starts_with(whitespace)
@@ -62,9 +69,15 @@ fn invalid(reason: &'static str) -> SepaError {
 struct Parser<'a> {
     input: &'a str,
     count: usize,
+    mem_bytes: usize,
+    max_parser_bytes: usize,
 }
 
 impl<'a> Parser<'a> {
+    fn account(&mut self, bytes: usize) -> Result<(), SepaError> {
+        self.mem_bytes = self.mem_bytes.saturating_add(bytes);
+        check_limit(self.mem_bytes, "max_parser_bytes", self.max_parser_bytes)
+    }
     fn spaces(&mut self) -> bool {
         let rest = self.input.trim_start_matches(whitespace);
         let spaced = self.input.len() != rest.len();
@@ -200,11 +213,16 @@ impl<'a> Parser<'a> {
         check_limit(depth, "max_xml_depth", MAX_DEPTH)?;
         self.count += 1;
         check_limit(self.count, "max_xml_nodes", MAX_NODES)?;
+        self.account(std::mem::size_of::<Node<'a>>())?;
         if !self.eat("<") || self.input.starts_with('!') {
             return Err(invalid("expected_element"));
         }
+        let name = self.name()?;
+        if depth == 1 && name != "Document" {
+            return Err(invalid("document_root"));
+        }
         let mut node = Node {
-            name: self.name()?,
+            name,
             attrs: Vec::new(),
             children: Vec::new(),
             text: Cow::Borrowed(""),
@@ -226,7 +244,13 @@ impl<'a> Parser<'a> {
                 return Err(invalid("duplicate_attribute"));
             }
             self.equals()?;
-            node.attrs.push((name, decode(self.quoted()?, true)?));
+            let value = decode(self.quoted()?, true)?;
+            let owned_bytes = match &value {
+                Cow::Owned(s) => s.len(),
+                Cow::Borrowed(_) => 0,
+            };
+            self.account(std::mem::size_of::<(&'a str, Cow<'a, str>)>().saturating_add(owned_bytes))?;
+            node.attrs.push((name, value));
         }
         loop {
             if self.eat("</") {
@@ -249,7 +273,10 @@ impl<'a> Parser<'a> {
                     .split_once("]]>")
                     .ok_or_else(|| invalid("unclosed_cdata"))?;
                 self.input = rest;
-                append(&mut node.text, normalize(text, false));
+                let extra = append(&mut node.text, normalize(text, false));
+                if extra > 0 {
+                    self.account(extra)?;
+                }
             } else if self.input.starts_with('<') {
                 node.children.push(self.element(depth + 1)?);
             } else {
@@ -260,17 +287,34 @@ impl<'a> Parser<'a> {
                     return Err(invalid("cdata_end_in_text"));
                 }
                 self.input = rest;
-                append(&mut node.text, decode(text, false)?);
+                let extra = append(&mut node.text, decode(text, false)?);
+                if extra > 0 {
+                    self.account(extra)?;
+                }
             }
         }
     }
 }
 
-fn append<'a>(target: &mut Cow<'a, str>, text: Cow<'a, str>) {
+fn append<'a>(target: &mut Cow<'a, str>, text: Cow<'a, str>) -> usize {
     if target.is_empty() {
+        let extra = match &text {
+            Cow::Owned(s) => s.len(),
+            Cow::Borrowed(_) => 0,
+        };
         *target = text;
+        extra
     } else if !text.is_empty() {
+        let was_borrowed = matches!(target, Cow::Borrowed(_));
+        let prev = target.len();
         target.to_mut().push_str(&text);
+        if was_borrowed {
+            prev.saturating_add(text.len())
+        } else {
+            text.len()
+        }
+    } else {
+        0
     }
 }
 

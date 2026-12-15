@@ -8,4 +8,11 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ### Added
 
-- The package scaffold.
+- Independent framework-free core crate (`laravel-rust-sepa-xml-core`, zero runtime dependencies, `#![forbid(unsafe_code)]`) reproducing the public behaviour of `digitick/sepa-xml` 3.2.0 across all 23 ISO 20022 `pain.001` (11 credit transfer) and `pain.008` (12 direct debit) message schemas.
+- Direct document models (`CreditTransferFile`, `DirectDebitFile`, `GroupHeader`, `CreditTransferPaymentInfo`, `DirectDebitPaymentInfo`, `CreditTransferTransaction`, `DirectDebitTransaction`) and atomic single-shot convenience builders (`CreditTransferBuilder`, `DirectDebitBuilder`).
+- Exact minor-unit integer monetary arithmetic (`Amount`, `format_cents`, `checked_control_sum`) enforcing positive SEPA amounts (`1..=99_999_999_999` cents) and ISO 20022 18-digit control sums, plus strict calendar date and RFC 3339 timestamp types (`SepaDate`, `SepaDateTime`).
+- Per-document EPC217-08 SEPA Basic Latin text sanitisation (`Sanitizer::default_sepa`, `Sanitizer::custom`, `Sanitizer::disabled`) with pre/post byte bounds, XML 1.0 character validation, and unconditional XML escaping.
+- Built-in pure-Rust schema validator (`validate_xml`, `validate_xml_with_limits`, `validate_credit_transfer`, `validate_direct_debit`) covering the SEPA payment-initiation element subset across all 23 schemas in `ValidationMode::Iso20022` and `ValidationMode::StrictEpc` modes, with bounded parser memory and zero C `libxml2` dependency.
+- Laravel for Rust 0.3 adapter crate (`laravel-rust-sepa-xml`) providing `SepaXmlServiceProvider`, `SepaXmlConfig`, `SepaXmlManager`, and `SepaXmlResponse` (`Content-Type: application/xml; charset=utf-8`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and bounded RFC 5987 attachment filenames).
+- Typed `#[non_exhaustive]` errors (`SepaError`, `SepaXmlResponseError`) and redacted `Debug` implementations that never echo raw banking identifiers or counterparty data, configurable resource `Limits`, four LibFuzzer targets with seed corpora, and full documentation in `docs/`.
+- Documented intentional differences from `digitick/sepa-xml` 3.2.0 covering XSD-valid `<InitgPty><Id>` and `<AmdmntInfDtls>` ordering, variant 2/3 `<LclInstrm>` and agent rules, typed `SequenceType`, structured `<PstlAdr>` literal `"0"` preservation, positive integer amounts, atomic failed-render retries, pre-render direct debit validation, and built-in schema validation.

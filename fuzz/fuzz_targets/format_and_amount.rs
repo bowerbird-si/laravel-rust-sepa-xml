@@ -11,9 +11,7 @@ fuzz_target!(|bytes: &[u8]| {
         assert!(format.sub_type() < 1000 && format.variant() < 1000 && format.version() < 100);
         assert_eq!(
             format.is_supported(),
-            MessageFormat::supported()
-                .iter()
-                .any(|v| v.eq_ignore_ascii_case(input))
+            MessageFormat::supported().contains(&input)
         );
     }
     let mut number = [0; 8];

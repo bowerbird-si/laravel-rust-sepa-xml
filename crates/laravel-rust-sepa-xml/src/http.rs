@@ -177,8 +177,11 @@ pub fn sepa_xml_download(
     Ok(SepaXmlResponse::download(xml, filename)?.into_response())
 }
 
+const MAX_FILENAME_BYTES: usize = 255;
+
 fn attachment(filename: &str) -> Result<String, SepaXmlResponseError> {
-    if filename.trim().is_empty()
+    if filename.len() > MAX_FILENAME_BYTES
+        || filename.trim().is_empty()
         || filename
             .chars()
             .any(|c| c.is_control() || matches!(c, '/' | '\\' | '"' | ';'))

@@ -803,7 +803,21 @@ macro_rules! file_type {
             /// Adds PHP payment information to the document.
             #[doc = concat!("\n```\nuse laravel_rust_sepa_xml_core::*;\nlet mut file = ", $example, ";\nfile.add_payment_info(", $payment_example, ")?;\nassert_eq!(file.payments().len(), 1);\n# Ok::<(), SepaError>(())\n```")]
             pub fn add_payment_info(&mut self, payment: $payment) -> Result<(), SepaError> {
-                crate::limits::check_limit(self.payments.len().saturating_add(1), "max_payment_blocks", self.options.limits.max_payment_blocks())?;
+                crate::limits::check_limit(
+                    self.payments.len().saturating_add(1),
+                    "max_payment_blocks",
+                    self.options.limits.max_payment_blocks(),
+                )?;
+                let current_txs: usize = self
+                    .payments
+                    .iter()
+                    .fold(0usize, |acc, block| acc.saturating_add(block.transfers.len()));
+                let total_txs = current_txs.saturating_add(payment.transfers.len());
+                crate::limits::check_limit(
+                    total_txs,
+                    "max_transactions",
+                    self.options.limits.max_transactions(),
+                )?;
                 self.payments.push(payment);
                 Ok(())
             }

@@ -130,6 +130,14 @@ impl<'a> Writer<'a> {
         for (field, value) in attrs {
             check_raw(value, field, max)?;
         }
+        if let Some(max_chars) = max_field_chars(tag, self.options.format.variant())
+            && value.chars().take(max_chars + 1).count() > max_chars
+        {
+            return Err(SepaError::FieldTooLong {
+                field: tag,
+                max: max_chars,
+            });
+        }
         if value.is_empty() && attrs.is_empty() {
             self.indent()?;
             self.push("<")?;
@@ -197,6 +205,23 @@ impl<'a> Writer<'a> {
 
 fn nonempty(value: &Option<String>) -> Option<&str> {
     value.as_deref().filter(|value| !value.is_empty())
+}
+
+const fn max_field_chars(tag: &str, variant: u16) -> Option<usize> {
+    match tag.as_bytes() {
+        b"MsgId" | b"PmtInfId" | b"InstrId" | b"EndToEndId" | b"MndtId" | b"OrgnlMndtId" | b"Ref"
+        | b"Issr" | b"Id" | b"Prtry" | b"TwnNm" => Some(35),
+        b"Nm" => Some(if variant == 1 { 140 } else { 70 }),
+        b"Ustrd" => Some(140),
+        b"StrtNm" | b"Flr" | b"AdrLine" => Some(70),
+        b"BldgNb" | b"PstCd" => Some(16),
+        b"Cd" => Some(4),
+        b"IBAN" => Some(34),
+        b"BIC" | b"BICFI" => Some(11),
+        b"UETR" => Some(36),
+        b"Ctry" => Some(2),
+        _ => None,
+    }
 }
 
 fn organisation(

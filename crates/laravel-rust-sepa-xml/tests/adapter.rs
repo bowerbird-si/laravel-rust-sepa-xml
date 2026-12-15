@@ -102,6 +102,32 @@ fn download_rejects_header_injection_and_path_separators() {
 }
 
 #[test]
+fn download_enforces_filename_byte_ceiling() {
+    let exact_ascii = format!("{}.xml", "a".repeat(251));
+    assert_eq!(exact_ascii.len(), 255);
+    assert!(SepaXmlResponse::download("<Document/>", &exact_ascii).is_ok());
+
+    let over_ascii = format!("{}.xml", "a".repeat(252));
+    assert_eq!(over_ascii.len(), 256);
+    assert_eq!(
+        SepaXmlResponse::download("<Document/>", &over_ascii).unwrap_err(),
+        SepaXmlResponseError::InvalidFilename
+    );
+
+    // "é" is 2 UTF-8 bytes: 125 * 2 + 5 ("a.xml") = 255 bytes exact.
+    let exact_utf8 = format!("{}a.xml", "é".repeat(125));
+    assert_eq!(exact_utf8.len(), 255);
+    assert!(SepaXmlResponse::download("<Document/>", &exact_utf8).is_ok());
+
+    let over_utf8 = format!("{}aa.xml", "é".repeat(125));
+    assert_eq!(over_utf8.len(), 256);
+    assert_eq!(
+        SepaXmlResponse::download("<Document/>", &over_utf8).unwrap_err(),
+        SepaXmlResponseError::InvalidFilename
+    );
+}
+
+#[test]
 fn downloads_credit_transfer_xml() {
     let manager = SepaXmlManager::new(
         SepaXmlConfig::default()

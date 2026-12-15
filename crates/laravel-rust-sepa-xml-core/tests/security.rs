@@ -239,7 +239,11 @@ fn rejects_malformed_xml_dtd_and_nonpredefined_entities() {
 
 #[test]
 fn parser_enforces_depth_bound() {
-    let xml = format!("{}{}", "<Node>".repeat(33), "</Node>".repeat(33));
+    let xml = format!(
+        "<Document>{}{}</Document>",
+        "<Node>".repeat(32),
+        "</Node>".repeat(32)
+    );
     assert_eq!(
         validate_xml(&xml, ValidationMode::Iso20022),
         Err(SepaError::LimitExceeded {
@@ -247,6 +251,251 @@ fn parser_enforces_depth_bound() {
             max: 32
         })
     );
+    let bad_root = format!(
+        "<WrongRoot>{}{}</WrongRoot>",
+        "<Node>".repeat(40),
+        "</Node>".repeat(40)
+    );
+    assert_eq!(
+        validate_xml(&bad_root, ValidationMode::Iso20022),
+        Err(SepaError::InvalidSchema {
+            reason: "document_root"
+        })
+    );
+}
+
+#[test]
+fn parser_enforces_memory_budget_and_accepts_legitimate_batch() {
+    let tiny = Limits::default().with_max_xml_bytes(4096);
+    let dense = format!(
+        "<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.09\">{}</Document>",
+        "<a/>".repeat(600)
+    );
+    assert!(dense.len() < 4096);
+    assert_eq!(
+        validate_xml_with_limits(&dense, ValidationMode::Iso20022, tiny),
+        Err(SepaError::LimitExceeded {
+            limit: "max_parser_bytes",
+            max: 16 * 1024
+        })
+    );
+
+    let mut batch = CreditTransferBuilder::new("MSG-BATCH-100", "Example Corp");
+    batch
+        .add_payment_info("batch", payment("PMT-BATCH-100"))
+        .expect("add payment");
+    for _ in 0..100 {
+        batch.add_transfer("batch", transfer()).expect("add transfer");
+    }
+    let xml = batch.as_xml().expect("render 100-tx batch");
+    let tight = Limits::default().with_max_xml_bytes(xml.len());
+    assert!(
+        validate_xml_with_limits(xml, ValidationMode::StrictEpc, tight)
+            .expect("validate within budget")
+            .valid
+    );
+}
+
+#[test]
+fn strict_epc_enforces_exact_amount_ceiling() {
+    let mut max_builder = CreditTransferBuilder::new("MSG-MAX-AMT", "Example Corp");
+    max_builder
+        .add_payment_info("batch", payment("PMT-MAX-AMT"))
+        .expect("add payment");
+    max_builder
+        .add_transfer(
+            "batch",
+            CreditTransferTransaction::new(
+                Amount::from_cents(MAX_CENTS).expect("max amount"),
+                "Jane Van Placeholder",
+                IBAN,
+            )
+            .with_bic(BIC),
+        )
+        .expect("add transfer");
+    let max_xml = max_builder.as_xml().expect("render max amount").to_owned();
+    assert!(valid(&max_xml, ValidationMode::Iso20022));
+    assert!(valid(&max_xml, ValidationMode::StrictEpc));
+
+    let over_xml = max_xml.replace("999999999.99", "1000000000.00");
+    assert!(valid(&over_xml, ValidationMode::Iso20022));
+    assert!(!valid(&over_xml, ValidationMode::StrictEpc));
+}
+
+#[test]
+fn iso20022_accepts_optional_payment_ctrlsum_and_dttm_execution_date() {
+    let mut b = builder();
+    let xml = b.as_xml().expect("valid XML").to_owned();
+
+    let no_pmt_ctrlsum = xml.replace(
+        "      <NbOfTxs>1</NbOfTxs>\n      <CtrlSum>125.50</CtrlSum>\n      <PmtTpInf>",
+        "      <NbOfTxs>1</NbOfTxs>\n      <PmtTpInf>",
+    );
+    assert_ne!(no_pmt_ctrlsum, xml);
+    assert!(valid(&no_pmt_ctrlsum, ValidationMode::Iso20022));
+    assert!(!valid(&no_pmt_ctrlsum, ValidationMode::StrictEpc));
+
+    let with_dttm = xml.replace("<Dt>2026-06-20</Dt>", "<DtTm>2026-06-20T09:00:00+00:00</DtTm>");
+    assert!(valid(&with_dttm, ValidationMode::Iso20022));
+    assert!(!valid(&with_dttm, ValidationMode::StrictEpc));
+}
+
+#[test]
+fn strict_epc_enforces_structured_address_and_single_sdd_scheme() {
+    let mut sct = CreditTransferBuilder::new("MSG-EPC-ADDR", "Example Corp");
+    sct.add_payment_info("batch", payment("PMT-EPC-ADDR"))
+        .expect("add payment");
+    sct.add_transfer(
+        "batch",
+        transfer().with_postal_address(PostalAddress::default().with_street_name("Placeholder Lane")),
+    )
+    .expect("add transfer");
+    let sct_xml = sct.as_xml().expect("sct XML");
+    assert!(valid(sct_xml, ValidationMode::Iso20022));
+    assert!(!valid(sct_xml, ValidationMode::StrictEpc));
+
+    let mut sdd = DirectDebitBuilder::new("MSG-EPC-MIX", "Example Corp");
+    for (name, id, instrument) in [
+        ("core", "PMT-CORE", LocalInstrumentCode::Core),
+        ("b2b", "PMT-B2B", LocalInstrumentCode::B2b),
+    ] {
+        sdd.add_payment_info(
+            name,
+            DirectDebitPaymentInfo::new(id, "Example Corp", IBAN)
+                .with_bic(BIC)
+                .with_creditor_id(CREDITOR_ID)
+                .with_sequence_type(SequenceType::Ooff)
+                .with_local_instrument(instrument),
+        )
+        .expect("add payment");
+        sdd.add_transfer(
+            name,
+            DirectDebitTransaction::new(amount(), "Jane Van Placeholder", IBAN)
+                .with_bic(BIC)
+                .with_mandate_id("MDT-001")
+                .with_mandate_sign_date(date("2026-01-15")),
+        )
+        .expect("add transfer");
+    }
+    let mixed_xml = sdd.as_xml().expect("mixed sdd");
+    assert!(valid(mixed_xml, ValidationMode::Iso20022));
+    assert!(!valid(mixed_xml, ValidationMode::StrictEpc));
+
+    let mut cor1 = DirectDebitBuilder::new("MSG-EPC-COR1", "Example Corp");
+    cor1.add_payment_info(
+        "cor1",
+        DirectDebitPaymentInfo::new("PMT-COR1", "Example Corp", IBAN)
+            .with_bic(BIC)
+            .with_creditor_id(CREDITOR_ID)
+            .with_sequence_type(SequenceType::Ooff)
+            .with_local_instrument(LocalInstrumentCode::Cor1),
+    )
+    .expect("add cor1");
+    cor1.add_transfer(
+        "cor1",
+        DirectDebitTransaction::new(amount(), "Jane Van Placeholder", IBAN)
+            .with_bic(BIC)
+            .with_mandate_id("MDT-001")
+            .with_mandate_sign_date(date("2026-01-15")),
+    )
+    .expect("add transfer");
+    let cor1_xml = cor1.as_xml().expect("cor1 xml");
+    assert!(valid(cor1_xml, ValidationMode::Iso20022));
+    assert!(!valid(cor1_xml, ValidationMode::StrictEpc));
+}
+
+#[test]
+fn direct_file_and_builder_reject_prepopulated_transaction_overflow_atomically() {
+    let mut sct_file = CreditTransferFile::new(GroupHeader::new("MSG-001", "Example Corp"))
+        .with_limits(Limits::default().with_max_transactions(1));
+    let mut oversized_sct = payment("PMT-001");
+    oversized_sct.add_transfer(transfer());
+    oversized_sct.add_transfer(transfer());
+    assert_eq!(
+        sct_file.add_payment_info(oversized_sct),
+        Err(SepaError::LimitExceeded {
+            limit: "max_transactions",
+            max: 1
+        })
+    );
+    assert!(sct_file.payments().is_empty());
+
+    let mut sdd_file = DirectDebitFile::new(GroupHeader::new("MSG-002", "Example Corp"))
+        .with_limits(Limits::default().with_max_transactions(1));
+    let mut oversized_sdd = DirectDebitPaymentInfo::new("PMT-001", "Example Corp", IBAN)
+        .with_bic(BIC)
+        .with_creditor_id(CREDITOR_ID)
+        .with_sequence_type(SequenceType::Ooff);
+    for _ in 0..2 {
+        oversized_sdd.add_transfer(
+            DirectDebitTransaction::new(amount(), "Jane Van Placeholder", IBAN)
+                .with_bic(BIC)
+                .with_mandate_id("MDT-001")
+                .with_mandate_sign_date(date("2026-01-15")),
+        );
+    }
+    assert_eq!(
+        sdd_file.add_payment_info(oversized_sdd),
+        Err(SepaError::LimitExceeded {
+            limit: "max_transactions",
+            max: 1
+        })
+    );
+    assert!(sdd_file.payments().is_empty());
+
+    let mut b = CreditTransferBuilder::new("MSG-003", "Example Corp");
+    b.set_limits(Limits::default().with_max_string_bytes(10))
+        .expect("limits");
+    let mut long_id_block = payment("1234567890");
+    long_id_block.add_transfer(transfer());
+    assert_eq!(
+        b.add_payment_info("b1", long_id_block),
+        Err(SepaError::LimitExceeded {
+            limit: "max_string_bytes",
+            max: 10
+        })
+    );
+    assert!(b.payment_info("b1").is_none());
+    assert!(b.file().payments().is_empty());
+}
+
+#[test]
+fn builder_does_not_freeze_on_field_or_schema_failure() {
+    let mut b = CreditTransferBuilder::new("M".repeat(36), "Example Corp");
+    b.add_payment_info("batch", payment("PMT-001"))
+        .expect("add payment");
+    b.add_transfer("batch", transfer()).expect("add transfer");
+    assert_eq!(
+        b.as_xml(),
+        Err(SepaError::FieldTooLong {
+            field: "MsgId",
+            max: 35
+        })
+    );
+    b.set_group_header(GroupHeader::new("MSG-FIXED", "Example Corp"))
+        .expect("builder stays open after field error");
+    assert!(b.as_xml().is_ok());
+
+    let mut bad_iban = CreditTransferBuilder::new("MSG-IBAN", "Example Corp");
+    bad_iban
+        .add_payment_info("batch", payment("PMT-001"))
+        .expect("add payment");
+    bad_iban
+        .add_transfer(
+            "batch",
+            CreditTransferTransaction::new(amount(), "Jane Van Placeholder", "NOT-AN-IBAN").with_bic(BIC),
+        )
+        .expect("add transfer");
+    assert!(matches!(
+        bad_iban.as_xml(),
+        Err(SepaError::SchemaIncompatibility {
+            rule: "schema_validation",
+            ..
+        })
+    ));
+    bad_iban
+        .set_group_header(GroupHeader::new("MSG-STILL-OPEN", "Example Corp"))
+        .expect("builder stays open after schema validation failure");
 }
 
 #[test]
