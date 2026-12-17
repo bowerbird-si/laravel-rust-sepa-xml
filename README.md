@@ -13,7 +13,7 @@ that PHP itself generates.
 
 ```toml
 [dependencies]
-laravel-rust-sepa-xml = "0.1"
+laravel-rust-sepa-xml = "0.2"
 ```
 
 ```rust
@@ -98,7 +98,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-sepa-xml/blob/main/
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-sepa-xml` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
+| `laravel-rust-sepa-xml` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
 | `laravel-rust-sepa-xml-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 
