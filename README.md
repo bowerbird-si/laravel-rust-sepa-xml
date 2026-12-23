@@ -1,7 +1,7 @@
 # laravel-rust-sepa-xml
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-sepa-xml/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-sepa-xml/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-sepa-xml?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-sepa-xml) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-sepa-xml?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-sepa-xml) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2085%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-sepa-xml/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-sepa-xml/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-sepa-xml?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-sepa-xml) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-sepa-xml?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-sepa-xml) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2085%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Independent Rust implementation of the behaviour of [`digitick/sepa-xml`](https://github.com/php-sepa-xml/php-sepa-xml) for generating ISO 20022 SEPA XML credit transfer (`pain.001`) and direct debit (`pain.008`) payment files.
@@ -13,7 +13,7 @@ that PHP itself generates.
 
 ```toml
 [dependencies]
-laravel-rust-sepa-xml = "0.2"
+laravel-rust-sepa-xml = "0.3"
 ```
 
 ```rust
@@ -98,7 +98,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-sepa-xml/blob/main/
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-sepa-xml` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
+| `laravel-rust-sepa-xml` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
 | `laravel-rust-sepa-xml-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 

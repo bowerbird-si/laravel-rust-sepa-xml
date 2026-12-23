@@ -5,7 +5,7 @@ Install `laravel-rust-sepa-xml`, generate a validated ISO 20022 `pain.001.001.09
 ## Prerequisites
 
 - Rust 1.99 or newer (edition 2024).
-- `laravel-rust` 0.4 if you use the Laravel adapter crate (`laravel-rust-sepa-xml`). For framework-free projects, depend only on `laravel-rust-sepa-xml-core`.
+- `laravel-rust` 0.5 if you use the Laravel adapter crate (`laravel-rust-sepa-xml`). For framework-free projects, depend only on `laravel-rust-sepa-xml-core`.
 
 ## Installation
 
